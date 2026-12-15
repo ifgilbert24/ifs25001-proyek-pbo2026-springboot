@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="id" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/shell :: head('Kelas Saya', 'Daftar kelas perkuliahan, materi terbaru, dan tugas aktif pada SATI.')}"></head>
+<body>
+<div th:replace="~{fragments/shell :: appShell('Kelas Saya', 0, ~{::mainSection})}">
+    <th:block th:fragment="mainSection">
+        <div th:replace="~{fragments/components :: toast('ok', ${toastSuccess})}"></div>
+        <div th:replace="~{fragments/components :: toast('danger', ${toastError})}"></div>
+
+        <div th:replace="~{fragments/components :: pageHeader(
+            'Kelas Saya',
+            'Pilih kelas untuk membaca materi, mengelola tugas, dan mengumpulkan pekerjaan.'
+        )}"></div>
+
+        <div th:if="${#lists.isEmpty(cards)}" class="card">
+            <div th:replace="~{fragments/components :: emptyState(
+                'Belum ada kelas terdaftar',
+                'Anda belum mengambil atau mengampu mata kuliah apa pun saat ini.',
+                ${currentUser.role().name() == 'MAHASISWA' ? '/krs' : ''},
+                ${currentUser.role().name() == 'MAHASISWA' ? 'Ambil KRS Sekarang' : ''}
+            )}"></div>
+        </div>
+
+        <section th:unless="${#lists.isEmpty(cards)}" class="course-grid" aria-label="Daftar kelas">
+            <article th:each="card : ${cards}" class="card form-stack">
+                <div class="action-row-between">
+                    <span class="status-chip status-info tabular-nums" th:text="${card.course().code()}">IF101</span>
+                    <span class="field-hint tabular-nums" th:text="${card.course().credits() + ' SKS · Sem ' + card.course().semester()}">3 SKS</span>
+                </div>
+                <div>
+                    <h2 th:text="${card.course().name()}">Algoritma dan Pemrograman</h2>
+                    <p class="field-hint mt-1" th:text="${card.lecturerName() + ' · ' + card.participantCount() + ' peserta'}">Dosen</p>
+                </div>
+
+                <div class="card-soft form-stack">
+                    <div>
+                        <span class="status-chip status-neutral">Teori</span>
+                        <div class="field-hint mt-1" th:text="${card.latestMaterial() != null ? card.latestMaterial().title() : 'Belum ada materi'}">Materi</div>
+                    </div>
+                    <div>
+                        <span class="status-chip status-warn">Tugas</span>
+                        <div class="field-hint mt-1" th:text="${card.latestAssignment() != null ? card.latestAssignment().title() : 'Belum ada tugas'}">Tugas</div>
+                    </div>
+                </div>
+
+                <a th:href="@{/kelas/{id}(id=${card.course().id()})}" class="btn btn-primary btn-block">Buka Kelas</a>
+            </article>
+        </section>
+    </th:block>
+</div>
+</body>
+</html>

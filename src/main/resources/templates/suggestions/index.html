@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="id" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/shell :: head('Saran Belajar', 'Saran materi, video belajar, dan latihan soal berbasis materi perkuliahan Anda.')}"></head>
+<body>
+<div th:replace="~{fragments/shell :: appShell('Saran Belajar', 0, ~{::mainSection})}">
+    <th:block th:fragment="mainSection">
+        <div th:replace="~{fragments/components :: toast('ok', ${toastSuccess})}"></div>
+        <div th:replace="~{fragments/components :: toast('danger', ${toastError})}"></div>
+
+        <div th:replace="~{fragments/components :: pageHeader(
+            'Saran Belajar & Latihan Soal',
+            'Dapatkan rekomendasi materi, video, dan soal latihan berdasarkan mata kuliah dan materi yang sedang dipelajari.'
+        )}"></div>
+
+        <div th:if="${aiBannerError != null}" class="banner banner-danger mb-4" role="alert">
+            <th:block th:replace="~{fragments/icons :: icon('alert')}"></th:block>
+            <span th:text="${aiBannerError}">Gagal menyusun saran belajar.</span>
+        </div>
+
+        <div th:if="${pendingJobToken != null}"
+             id="suggestion-job-status"
+             class="banner banner-warn mb-4"
+             role="status"
+             th:attr="data-job-token=${pendingJobToken}, data-course-id=${pendingJobCourseId}, data-status-url=@{/saran-belajar/status}">
+            <th:block th:replace="~{fragments/icons :: icon('clock')}"></th:block>
+            <div>
+                <strong>Sedang menyusun saran belajar...</strong>
+                <p class="field-hint mt-1">Halaman ini akan menampilkan hasil pratinjau secara otomatis setelah selesai.</p>
+                <progress class="sp-progress mt-2"></progress>
+            </div>
+        </div>
+
+        <div th:if="${#lists.isEmpty(courses)}" class="card">
+            <div th:replace="~{fragments/components :: emptyState(
+                'Belum ada mata kuliah diambil',
+                'Ambil mata kuliah melalui KRS terlebih dahulu untuk meminta saran belajar.',
+                '/krs',
+                'Ambil KRS'
+            )}"></div>
+        </div>
+
+        <th:block th:unless="${#lists.isEmpty(courses)}">
+            <section class="card mb-4" aria-label="Pilih mata kuliah dan materi">
+                <form th:action="@{/saran-belajar}" method="get" class="form-grid-2" data-auto-submit="true">
+                    <div class="field">
+                        <label for="saran-course">Mata kuliah</label>
+                        <select id="saran-course" name="courseId" class="select">
+                            <option th:each="c : ${courses}"
+                                    th:value="${c.id()}"
+                                    th:text="${c.code() + ' - ' + c.name()}"
+                                    th:selected="${selectedCourseId != null and selectedCourseId.equals(c.id())}">MK</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="saran-material">Materi fokus (opsional)</label>
+                        <select id="saran-material" name="materialId" class="select">
+                            <option value="">Semua materi mata kuliah</option>
+                            <option th:each="m : ${materials}"
+                                    th:value="${m.id()}"
+                                    th:text="${m.title()}"
+                                    th:selected="${selectedMaterialId != null and selectedMaterialId.equals(m.id())}">Materi</option>
+                        </select>
+                    </div>
+                </form>
+
+                <div th:if="${!aiAvailable}" class="banner banner-info mt-3" role="status">
+                    <th:block th:replace="~{fragments/icons :: icon('info')}"></th:block>
+                    <span th:text="${aiConfigMessage}">Fitur AI belum aktif. Hubungi admin.</span>
+                </div>
+
+                <div th:if="${aiAvailable}" class="action-row mt-4">
+                    <form th:action="@{/saran-belajar/minta}" method="post">
+                        <input type="hidden" name="courseId" th:value="${selectedCourseId}">
+                        <input type="hidden" name="materialId" th:value="${selectedMaterialId}">
+                        <input type="hidden" name="mode" value="ALL">
+                        <button type="submit" class="btn btn-primary" th:disabled="${pendingJobToken != null}" data-busy-text="Menyusun...">
+                            Minta Saran AI
+                        </button>
+                    </form>
+                    <form th:action="@{/saran-belajar/minta}" method="post">
+                        <input type="hidden" name="courseId" th:value="${selectedCourseId}">
+                        <input type="hidden" name="materialId" th:value="${selectedMaterialId}">
+                        <input type="hidden" name="mode" value="LATIHAN">
+                        <button type="submit" class="btn btn-soft" th:disabled="${pendingJobToken != null}" data-busy-text="Menyusun...">
+                            Buat Latihan Soal
+                        </button>
+                    </form>
+                </div>
+            </section>
+
+            <section th:if="${previewList != null}" class="card mb-4" aria-labelledby="preview-heading">
+                <h2 id="preview-heading">Pratinjau Usulan AI (Pilih yang Ingin Disimpan)</h2>
+                <form th:action="@{/saran-belajar/simpan}" method="post" class="form-stack mt-3">
+                    <input type="hidden" name="courseId" th:value="${selectedCourseId}">
+                    <article th:each="p : ${previewList}" class="card-soft form-stack">
+                        <div class="action-row-between">
+                            <label class="checkbox-label" th:for="${'pick-' + p.index()}">
+                                <input th:id="${'pick-' + p.index()}" type="checkbox" name="chosenIndex" th:value="${p.index()}" checked>
+                                <strong th:text="${p.proposal().title()}">Judul</strong>
+                            </label>
+                            <span th:replace="~{fragments/components :: statusBadge('info', ${p.proposal().kind().label()})}"></span>
+                        </div>
+                        <p class="field-hint" th:text="${p.proposal().reason()}">Alasan</p>
+                        <div th:if="${!p.proposal().exercise().isEmpty()}" class="card">
+                            <h3>Latihan Soal</h3>
+                            <p class="pre-wrap mt-1" th:text="${p.proposal().exercise()}">Soal</p>
+                            <details th:if="${!p.proposal().answerKey().isEmpty()}" class="answer-details">
+                                <summary>Lihat Kunci Jawaban</summary>
+                                <p class="pre-wrap mt-2" th:text="${p.proposal().answerKey()}">Kunci</p>
+                            </details>
+                        </div>
+                        <div>
+                            <a th:href="${p.searchUrl()}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">
+                                Buka Pencarian
+                            </a>
+                        </div>
+                    </article>
+                    <div>
+                        <button type="submit" class="btn btn-primary" data-busy-text="Menyimpan...">Simpan yang Dipilih</button>
+                    </div>
+                </form>
+            </section>
+
+            <section class="card" aria-labelledby="saved-heading">
+                <h2 id="saved-heading">Saran Belajar Tersimpan</h2>
+                <div th:if="${#lists.isEmpty(savedList)}" class="mt-3">
+                    <div th:replace="~{fragments/components :: emptyState(
+                        'Belum ada saran tersimpan',
+                        'Minta saran AI atau latihan soal lalu centang usulan yang ingin Anda simpan.',
+                        '',
+                        ''
+                    )}"></div>
+                </div>
+                <div th:unless="${#lists.isEmpty(savedList)}" class="form-stack mt-3">
+                    <article th:each="s : ${savedList}" class="card-soft form-stack">
+                        <div class="action-row-between">
+                            <div>
+                                <strong th:text="${s.item().title()}">Judul</strong>
+                                <div class="field-hint" th:text="${s.item().topic()}">Topik</div>
+                            </div>
+                            <span th:replace="~{fragments/components :: statusBadge('ok', ${s.item().kind().label()})}"></span>
+                        </div>
+                        <p th:if="${!s.item().reason().isEmpty()}" class="field-hint" th:text="${s.item().reason()}">Alasan</p>
+                        <div th:if="${!s.item().exercise().isEmpty()}" class="card">
+                            <h3>Latihan Soal</h3>
+                            <p class="pre-wrap mt-1" th:text="${s.item().exercise()}">Soal</p>
+                            <details th:if="${!s.item().answerKey().isEmpty()}" class="answer-details">
+                                <summary>Kunci Jawaban</summary>
+                                <p class="pre-wrap mt-2" th:text="${s.item().answerKey()}">Kunci</p>
+                            </details>
+                        </div>
+                        <div class="action-row">
+                            <a th:href="${s.searchUrl()}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">
+                                Buka Pencarian
+                            </a>
+                            <form th:action="@{/saran-belajar/{id}/hapus(id=${s.item().id()})}" method="post">
+                                <input type="hidden" name="courseId" th:value="${selectedCourseId}">
+                                <button type="submit" class="btn btn-danger-outline btn-sm" data-busy-text="Menghapus...">Hapus</button>
+                            </form>
+                        </div>
+                    </article>
+                </div>
+            </section>
+        </th:block>
+    </th:block>
+</div>
+</body>
+</html>

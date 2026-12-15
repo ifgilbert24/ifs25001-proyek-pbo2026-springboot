@@ -1,0 +1,59 @@
+spring:
+  application:
+    name: sati
+  config:
+    import: optional:file:.env[.properties]
+  sql:
+    init:
+      mode: always
+  servlet:
+    multipart:
+      max-file-size: 25MB
+      max-request-size: 30MB
+  web:
+    resources:
+      cache:
+        cachecontrol:
+          max-age: 1h
+          cache-public: true
+      chain:
+        enabled: true
+        strategy:
+          content:
+            enabled: true
+            paths: /**
+
+# shortcut: cookie.secure default false untuk HTTP lokal/crawler; set SESSION_COOKIE_SECURE=true di HTTPS produksi
+server:
+  port: ${APP_PORT:8080}
+  compression:
+    enabled: true
+    min-response-size: 1024
+  servlet:
+    session:
+      timeout: 30m
+      cookie:
+        http-only: true
+        same-site: lax
+        secure: ${SESSION_COOKIE_SECURE:false}
+
+sati:
+  db:
+    connection: ${DB_CONNECTION:h2}
+    host: ${DB_HOST:localhost}
+    port: ${DB_PORT:5432}
+    database: ${DB_DATABASE:sati}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:postgres}
+    h2-url: jdbc:h2:file:./data/sati;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
+  root-username: ${ROOT_USERNAME:admin}
+  root-password: ${ROOT_PASSWORD:admin}
+  root-name: ${ROOT_NAME:Administrator}
+  demo-enabled: ${DEMO_ENABLED:true}
+  demo-access-code: ${DEMO_ACCESS_CODE:1234}
+  remember-me-key: ${REMEMBER_ME_KEY:sati-remember-me-dev-key-2026}
+  upload-dir: ${UPLOAD_DIR:uploads}
+  ai-endpoint: ${OPENAI_ENDPOINT:}
+  ai-key: ${OPENAI_KEY:}
+  ai-model: ${OPENAI_MODEL:}
+  ai-vision: ${AI_VISION:false}

@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="id" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/shell :: head('Beranda Administrator', 'Ringkasan data master akademik, status sistem, distribusi nilai, dan log audit terbaru.')}"></head>
+<body>
+<div th:replace="~{fragments/shell :: appShell('Beranda', ${#lists.size(summary.admin().needsCheckItems())}, ~{::mainSection})}">
+    <th:block th:fragment="mainSection">
+        <div th:replace="~{fragments/components :: toast('ok', ${toastSuccess})}"></div>
+        <div th:replace="~{fragments/components :: toast('danger', ${toastError})}"></div>
+
+        <section class="card hero-banner mb-4" aria-label="Sapaan administrator">
+            <div>
+                <h1 th:text="${greeting + ', ' + currentUser.displayName()}">Selamat pagi, Admin</h1>
+                <p class="page-subtitle" th:text="${todayFormatted + ' · Panel Administrator SATI'}">Tanggal</p>
+            </div>
+            <div class="action-row">
+                <a th:href="@{/mahasiswa}" class="btn btn-primary">Mahasiswa</a>
+                <a th:href="@{/matkul}" class="btn btn-secondary">Mata Kuliah</a>
+                <a th:href="@{/users}" class="btn btn-secondary">Pengguna</a>
+                <a th:href="@{/audit}" class="btn btn-soft">Log Audit</a>
+            </div>
+        </section>
+
+        <section class="kpi-grid mb-4" aria-label="Statistik master data">
+            <article class="card metric-card kpi-card-primary">
+                <span class="metric-label">Total Mahasiswa</span>
+                <strong class="metric-value tabular-nums" th:text="${summary.admin().studentCount()}">0</strong>
+            </article>
+            <article class="card metric-card kpi-card-info">
+                <span class="metric-label">Total Dosen</span>
+                <strong class="metric-value tabular-nums" th:text="${summary.admin().lecturerCount()}">0</strong>
+            </article>
+            <article class="card metric-card kpi-card-warn">
+                <span class="metric-label">Mata Kuliah</span>
+                <strong class="metric-value tabular-nums" th:text="${summary.admin().courseCount()}">0</strong>
+            </article>
+            <article class="card metric-card kpi-card-primary">
+                <span class="metric-label">Jadwal Kuliah</span>
+                <strong class="metric-value tabular-nums" th:text="${summary.admin().scheduleCount()}">0</strong>
+            </article>
+        </section>
+
+        <section class="dashboard-two-col mb-4" aria-label="Pemeriksaan dan status sistem">
+            <article class="card">
+                <h2>Perlu Dicek</h2>
+                <div th:if="${#lists.isEmpty(summary.admin().needsCheckItems())}" class="mt-3">
+                    <div th:replace="~{fragments/components :: emptyState(
+                        'Semua pemeriksaan sistem aman',
+                        'Seluruh mata kuliah memiliki jadwal dan akun sudah aktif.',
+                        '',
+                        ''
+                    )}"></div>
+                </div>
+                <ul th:unless="${#lists.isEmpty(summary.admin().needsCheckItems())}" class="task-list mt-3">
+                    <li th:each="item : ${summary.admin().needsCheckItems()}" class="task-row">
+                        <div class="task-main">
+                            <a th:href="@{${item.href()}}" class="text-link" th:text="${item.title()}">Cek</a>
+                            <div class="field-hint" th:text="${item.detail()}">Detail</div>
+                        </div>
+                        <span th:replace="~{fragments/components :: statusBadge('warn', 'Periksa')}"></span>
+                    </li>
+                </ul>
+            </article>
+
+            <article class="card">
+                <div class="section-head">
+                    <h2>Status Sistem</h2>
+                    <a th:href="@{/pengaturan-ai}" class="text-link">Pengaturan AI</a>
+                </div>
+                <div class="sys-grid mt-3">
+                    <div class="card-soft">
+                        <div class="field-hint">Basis Data</div>
+                        <strong th:text="${dbMode}">H2 Lokal</strong>
+                    </div>
+                    <div class="card-soft">
+                        <div class="field-hint">Layanan AI</div>
+                        <span th:replace="~{fragments/components :: statusBadge(${aiConfigured} ? 'ok' : 'warn', ${aiConfigured} ? 'Aktif' : 'Nonaktif')}"></span>
+                    </div>
+                    <div class="card-soft">
+                        <div class="field-hint">Akun Aktif</div>
+                        <strong class="tabular-nums" th:text="${summary.admin().activeUserCount()}">1</strong>
+                    </div>
+                    <div class="card-soft">
+                        <div class="field-hint">Versi</div>
+                        <strong>SATI v2.0</strong>
+                    </div>
+                </div>
+            </article>
+        </section>
+
+        <section class="dashboard-two-col" aria-label="Distribusi nilai dan aktivitas terbaru">
+            <article class="card">
+                <h2>Distribusi Nilai Institut</h2>
+                <div class="chart-wrap mt-3">
+                    <svg class="usage-chart-svg" viewBox="0 0 440 170" width="440" height="170" role="img" aria-label="Distribusi nilai huruf seluruh institut">
+                        <line class="chart-gridline" x1="24" y1="36" x2="424" y2="36"/>
+                        <line class="chart-gridline" x1="24" y1="88" x2="424" y2="88"/>
+                        <line class="chart-axis" x1="24" y1="140" x2="424" y2="140"/>
+                        <g th:each="b : ${gradeBars}">
+                            <rect class="chart-bar" th:attr="x=${b.x()}, y=${b.y()}, width=${b.width()}, height=${b.height()}" rx="6"/>
+                            <text class="chart-value tabular-nums" th:attr="x=${b.x() + b.width() / 2}, y=${b.y() - 6}" text-anchor="middle" th:text="${b.count()}">0</text>
+                            <text class="chart-label" th:attr="x=${b.x() + b.width() / 2}, y=158" text-anchor="middle" th:text="${b.letter()}">A</text>
+                        </g>
+                    </svg>
+                </div>
+            </article>
+
+            <article class="card">
+                <div class="section-head">
+                    <h2>Aktivitas Terbaru</h2>
+                    <a th:href="@{/audit}" class="text-link">Lihat Semua</a>
+                </div>
+                <div th:if="${#lists.isEmpty(summary.admin().recentAudits())}" class="mt-3">
+                    <p class="field-hint">Belum ada catatan aktivitas sistem.</p>
+                </div>
+                <ul th:unless="${#lists.isEmpty(summary.admin().recentAudits())}" class="timeline-list mt-3">
+                    <li th:each="a : ${summary.admin().recentAudits()}" class="timeline-item">
+                        <div>
+                            <div class="timeline-title"
+                                 th:text="${fmt.auditActionLabel(a.action())}">Aksi</div>
+                            <div class="timeline-detail" th:text="${a.detail() + ' (' + a.actorUsername() + ')'}">Detail</div>
+                        </div>
+                        <span class="timeline-meta tabular-nums"
+                              th:text="${fmt.timestamp(a.createdAt())}">Waktu</span>
+                    </li>
+                </ul>
+            </article>
+        </section>
+    </th:block>
+</div>
+</body>
+</html>

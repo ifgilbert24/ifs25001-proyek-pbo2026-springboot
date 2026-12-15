@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="id" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/shell :: head(${'Tinjau Tugas: ' + review.studentName()}, 'Tinjau berkas pengumpulan, draf penilaian AI, dan berikan nilai akhir dosen.')}"></head>
+<body>
+<div th:replace="~{fragments/shell :: appShell('Tinjau Pengumpulan', 0, ~{::mainSection})}">
+    <th:block th:fragment="mainSection">
+        <div th:replace="~{fragments/components :: toast('ok', ${toastSuccess})}"></div>
+        <div th:replace="~{fragments/components :: toast('danger', ${toastError})}"></div>
+
+        <div class="page-header">
+            <div>
+                <h1 th:text="${review.studentName() + ' (' + review.nim() + ')'}">Mahasiswa</h1>
+                <p class="page-subtitle" th:text="${review.course().code() + ' · ' + review.assignment().title()}">Tugas</p>
+            </div>
+            <div class="action-row">
+                <a th:href="@{/kelas/{cid}/tugas/{aid}/pengumpulan(cid=${review.course().id()}, aid=${review.assignment().id()})}"
+                   class="btn btn-secondary">Kembali ke Daftar</a>
+                <a th:href="@{/berkas/pengumpulan/{sid}(sid=${review.submission().id()})}"
+                   class="btn btn-soft">
+                    <th:block th:replace="~{fragments/icons :: icon('download')}"></th:block>
+                    <span th:text="${'Unduh: ' + review.submission().fileOriginalName()}">Unduh</span>
+                </a>
+            </div>
+        </div>
+
+        <div th:if="${review.submission().status().name() == 'SEDANG'}" class="banner banner-warn mb-4" data-poll="true" role="status">
+            <th:block th:replace="~{fragments/icons :: icon('clock')}"></th:block>
+            <span>AI sedang menilai berkas ini. Halaman ini akan memuat ulang otomatis setiap 4 detik.</span>
+        </div>
+
+        <section class="settings-grid" aria-label="Draf AI dan persetujuan dosen">
+            <article class="card form-stack">
+                <div class="action-row-between">
+                    <h2>Draf Penilaian AI</h2>
+                    <span th:replace="~{fragments/components :: statusBadge(${review.submission().status().name() == 'FINAL' ? 'ok' : (review.submission().status().name() == 'GAGAL' ? 'danger' : 'info')}, ${review.submission().status().label()})}"></span>
+                </div>
+
+                <div th:if="${review.submission().aiScore() != null}" class="form-stack">
+                    <div class="card-soft">
+                        <div class="field-hint">Skor Draf AI &amp; Keyakinan</div>
+                        <strong class="metric-value tabular-nums"
+                                th:text="${fmt.decimal1(review.submission().aiScore()) + ' / 100 (' + (review.submission().aiConfidence() != null ? review.submission().aiConfidence() : 'sedang') + ')'}">85,0</strong>
+                    </div>
+                    <div th:if="${review.submission().aiBreakdown() != null and !review.submission().aiBreakdown().isEmpty()}">
+                        <h3>Rincian Kriteria</h3>
+                        <p class="pre-wrap field-hint mt-1" th:text="${review.submission().aiBreakdown()}">Rincian</p>
+                    </div>
+                    <div th:if="${review.submission().aiFeedback() != null and !review.submission().aiFeedback().isEmpty()}">
+                        <h3>Umpan Balik AI</h3>
+                        <p class="pre-wrap mt-1" th:text="${review.submission().aiFeedback()}">Feedback</p>
+                    </div>
+                </div>
+
+                <div th:if="${review.submission().status().name() == 'GAGAL'}" class="banner banner-danger" role="alert">
+                    <th:block th:replace="~{fragments/icons :: icon('alert')}"></th:block>
+                    <span th:text="${review.submission().failureNote() != null ? review.submission().failureNote() : 'Penilaian AI gagal. Silakan nilai manual.'}">Gagal</span>
+                </div>
+
+                <p th:if="${review.submission().aiScore() == null and review.submission().status().name() != 'GAGAL'}" class="field-hint">
+                    Belum ada draf penilaian AI untuk percobaan pengumpulan ini.
+                </p>
+
+                <form th:if="${aiAvailable and review.submission().status().name() != 'FINAL' and review.submission().status().name() != 'SEDANG'}"
+                      th:action="@{/kelas/{cid}/tugas/{aid}/pengumpulan/{sid}/nilai-ai(cid=${review.course().id()}, aid=${review.assignment().id()}, sid=${review.submission().id()})}"
+                      method="post">
+                    <button type="submit" class="btn btn-soft" data-busy-text="Memulai AI...">Nilai dengan AI</button>
+                </form>
+                <p th:if="${!aiAvailable}" class="field-hint">Fitur AI belum aktif. Hubungi admin.</p>
+            </article>
+
+            <article class="card form-stack">
+                <h2>Persetujuan Nilai Resmi Dosen</h2>
+                <p class="field-hint">Nilai yang disetujui di sini berstatus FINAL dan terlihat oleh mahasiswa.</p>
+                <form th:action="@{/kelas/{cid}/tugas/{aid}/pengumpulan/{sid}/setujui(cid=${review.course().id()}, aid=${review.assignment().id()}, sid=${review.submission().id()})}"
+                      method="post"
+                      class="form-stack">
+                    <div class="field">
+                        <label for="approve-score">Nilai akhir tugas (0-100)</label>
+                        <input id="approve-score"
+                               name="score"
+                               type="number"
+                               step="0.1"
+                               min="0"
+                               max="100"
+                               class="input"
+                               th:value="${review.submission().finalScore() != null ? review.submission().finalScore() : (review.submission().aiScore() != null ? review.submission().aiScore() : '')}"
+                               required>
+                    </div>
+                    <div class="field">
+                        <label for="approve-feedback">Umpan balik untuk mahasiswa</label>
+                        <textarea id="approve-feedback"
+                                  name="feedback"
+                                  class="textarea"
+                                  th:text="${review.submission().finalFeedback() != null ? review.submission().finalFeedback() : (review.submission().aiFeedback() != null ? review.submission().aiFeedback() : '')}"></textarea>
+                    </div>
+                    <button type="submit"
+                            class="btn btn-primary"
+                            th:disabled="${review.submission().status().name() == 'SEDANG'}"
+                            data-busy-text="Menyetujui...">
+                        Setujui Nilai Final
+                    </button>
+                </form>
+            </article>
+        </section>
+    </th:block>
+</div>
+</body>
+</html>

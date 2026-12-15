@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="id" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/shell :: head(${'Pengumpulan: ' + assignment.title()}, 'Daftar pengumpulan tugas mahasiswa dan draf penilaian AI.')}"></head>
+<body>
+<div th:replace="~{fragments/shell :: appShell('Pengumpulan Tugas', 0, ~{::mainSection})}">
+    <th:block th:fragment="mainSection">
+        <div th:replace="~{fragments/components :: toast('ok', ${toastSuccess})}"></div>
+        <div th:replace="~{fragments/components :: toast('danger', ${toastError})}"></div>
+
+        <div class="page-header">
+            <div>
+                <h1 th:text="${assignment.title()}">Tugas</h1>
+                <p class="page-subtitle" th:text="${course.code() + ' - ' + course.name() + ' · Tenggat ' + fmt.dateShort(assignment.dueDate())}">Info</p>
+            </div>
+            <div class="action-row">
+                <a th:href="@{/kelas/{cid}(cid=${course.id()}, tab='tugas')}" class="btn btn-secondary">Kembali ke Kelas</a>
+                <form th:if="${aiAvailable}" th:action="@{/kelas/{cid}/tugas/{aid}/nilai-ai-semua(cid=${course.id()}, aid=${assignment.id()})}" method="post">
+                    <button type="submit" class="btn btn-primary" data-busy-text="Menilai...">AI: Semua Belum Dinilai</button>
+                </form>
+            </div>
+        </div>
+
+        <div th:if="${!aiAvailable}" class="banner banner-info mb-4" role="status">
+            <th:block th:replace="~{fragments/icons :: icon('info')}"></th:block>
+            <span>Fitur AI belum aktif. Hubungi admin untuk mengaktifkan penilaian draf AI. Anda tetap dapat menilai secara manual.</span>
+        </div>
+
+        <div th:if="${hasPendingAi}" class="banner banner-warn mb-4" data-poll="true" role="status">
+            <th:block th:replace="~{fragments/icons :: icon('clock')}"></th:block>
+            <span>Sebagian berkas sedang dinilai oleh AI. Halaman ini akan diperbarui otomatis setiap 4 detik.</span>
+        </div>
+
+        <section class="card" aria-label="Daftar pengumpulan mahasiswa">
+            <div th:if="${#lists.isEmpty(rows)}">
+                <div th:replace="~{fragments/components :: emptyState(
+                    'Belum ada pengumpulan tugas',
+                    'Pengumpulan dari mahasiswa akan tampil di sini beserta status penilaiannya.',
+                    '',
+                    ''
+                )}"></div>
+            </div>
+
+            <div th:unless="${#lists.isEmpty(rows)}" class="desktop-table-wrap">
+                <table class="data-table">
+                    <thead>
+                    <tr>
+                        <th scope="col">Mahasiswa</th>
+                        <th scope="col">Berkas</th>
+                        <th scope="col">Waktu Kumpul</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Skor AI / Final</th>
+                        <th scope="col">Aksi</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="r : ${rows}">
+                        <td>
+                            <strong th:text="${r.studentName()}">Nama</strong>
+                            <div class="field-hint tabular-nums" th:text="${r.nim()}">NIM</div>
+                        </td>
+                        <td>
+                            <a th:href="@{/berkas/pengumpulan/{sid}(sid=${r.submission().id()})}" class="text-link" th:text="${r.submission().fileOriginalName()}">berkas</a>
+                        </td>
+                        <td class="tabular-nums">
+                            <span th:text="${fmt.timestamp(r.submission().submittedAt())}">Waktu</span>
+                            <div th:if="${r.late()}" class="mt-1">
+                                <span th:replace="~{fragments/components :: statusBadge('warn', 'Terlambat')}"></span>
+                            </div>
+                        </td>
+                        <td>
+                            <span th:replace="~{fragments/components :: statusBadge(${r.submission().status().name() == 'FINAL' ? 'ok' : (r.submission().status().name() == 'GAGAL' ? 'danger' : (r.submission().status().name() == 'DRAFT_AI' ? 'info' : 'warn'))}, ${r.submission().status().label()})}"></span>
+                        </td>
+                        <td class="tabular-nums">
+                            <span th:if="${r.submission().finalScore() != null}" th:text="${'Final: ' + fmt.decimal1(r.submission().finalScore())}">Final</span>
+                            <span th:if="${r.submission().finalScore() == null and r.submission().aiScore() != null}" th:text="${'Draf AI: ' + fmt.decimal1(r.submission().aiScore())}">AI</span>
+                            <span th:if="${r.submission().finalScore() == null and r.submission().aiScore() == null}">-</span>
+                        </td>
+                        <td>
+                            <a th:href="@{/kelas/{cid}/tugas/{aid}/pengumpulan/{sid}(cid=${course.id()}, aid=${assignment.id()}, sid=${r.submission().id()})}"
+                               class="btn btn-soft btn-sm">Tinjau &amp; Nilai</a>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div th:unless="${#lists.isEmpty(rows)}" class="mobile-card-list">
+                <article th:each="r : ${rows}" class="card-soft mobile-card-row">
+                    <div class="mobile-card-head">
+                        <div>
+                            <strong th:text="${r.studentName()}">Nama</strong>
+                            <div class="field-hint tabular-nums" th:text="${r.nim()}">NIM</div>
+                        </div>
+                        <span th:replace="~{fragments/components :: statusBadge(${r.submission().status().name() == 'FINAL' ? 'ok' : (r.submission().status().name() == 'GAGAL' ? 'danger' : 'info')}, ${r.submission().status().label()})}"></span>
+                    </div>
+                    <div class="action-row">
+                        <a th:href="@{/berkas/pengumpulan/{sid}(sid=${r.submission().id()})}" class="btn btn-secondary btn-sm">Unduh Berkas</a>
+                        <a th:href="@{/kelas/{cid}/tugas/{aid}/pengumpulan/{sid}(cid=${course.id()}, aid=${assignment.id()}, sid=${r.submission().id()})}" class="btn btn-primary btn-sm">Tinjau &amp; Nilai</a>
+                    </div>
+                </article>
+            </div>
+        </section>
+    </th:block>
+</div>
+</body>
+</html>

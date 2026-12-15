@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="id" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/shell :: head('Kelola Pengguna', 'Pengelolaan akun Administrator, Dosen, dan Mahasiswa beserta reset kata sandi pada SATI.')}"></head>
+<body>
+<div th:replace="~{fragments/shell :: appShell('Kelola Pengguna', 0, ~{::mainSection})}">
+    <th:block th:fragment="mainSection">
+        <div th:replace="~{fragments/components :: toast('ok', ${toastSuccess})}"></div>
+        <div th:replace="~{fragments/components :: toast('danger', ${toastError})}"></div>
+
+        <div th:if="${issuedPassword != null}" class="banner banner-info mb-4" role="status">
+            <th:block th:replace="~{fragments/icons :: icon('info')}"></th:block>
+            <div>
+                <strong>Kata sandi sementara (hanya tampil sekali) untuk <span th:text="${issuedUsername}">akun</span>:</strong>
+                <div class="mono-code mt-1" th:text="${issuedPassword}">temp-password</div>
+                <span class="field-hint">Pengguna wajib mengganti kata sandi ini saat masuk pertama kali.</span>
+            </div>
+        </div>
+
+        <div class="page-header">
+            <div>
+                <h1>Kelola Pengguna</h1>
+                <p class="page-subtitle">
+                    Atur akun Administrator, Dosen, dan Mahasiswa, status aktif, serta reset kata sandi.
+                </p>
+            </div>
+            <button type="button"
+                    class="btn btn-accent"
+                    data-dialog-open="dialog-tambah-pengguna">
+                <th:block th:replace="~{fragments/icons :: icon('plus')}"></th:block>
+                <span>Tambah Pengguna</span>
+            </button>
+        </div>
+
+        <section class="card" aria-label="Daftar akun pengguna">
+            <div th:if="${#lists.isEmpty(users)}">
+                <div th:replace="~{fragments/components :: emptyState(
+                    'Belum ada pengguna terdaftar',
+                    'Tambahkan akun pertama untuk mulai mengelola akses SATI.',
+                    '',
+                    ''
+                )}"></div>
+            </div>
+
+            <div th:unless="${#lists.isEmpty(users)}" class="mobile-card-list">
+                <article th:each="u : ${users}" class="card-soft mobile-card-row">
+                    <div class="mobile-card-head">
+                        <div>
+                            <strong th:text="${u.displayName()}">Nama</strong>
+                            <div class="field-hint" th:text="${'@' + u.username() + ' · ' + u.role().label()}">@user</div>
+                            <div th:if="${u.email() != null}" class="field-hint" th:text="${u.email()}">email</div>
+                        </div>
+                        <span th:replace="~{fragments/components :: statusBadge(${u.active()} ? 'ok' : 'danger', ${u.active()} ? 'Aktif' : 'Nonaktif')}"></span>
+                    </div>
+                    <div class="action-row-between">
+                        <span class="field-hint tabular-nums" th:text="${'Dibuat ' + u.createdDateText()}">Tanggal</span>
+                        <div class="action-row" th:unless="${u.self()}">
+                            <form th:action="@{/users/{id}/reset-password(id=${u.id()})}" method="post">
+                                <button type="submit" class="btn btn-secondary btn-sm" data-busy-text="Mereset...">
+                                    Reset Sandi
+                                </button>
+                            </form>
+                            <form th:action="@{/users/{id}/status(id=${u.id()})}" method="post">
+                                <button type="submit"
+                                        class="btn btn-sm"
+                                        th:classappend="${u.active()} ? 'btn-danger-outline' : 'btn-soft'"
+                                        data-busy-text="Memproses..."
+                                        th:text="${u.active()} ? 'Nonaktifkan' : 'Aktifkan'">
+                                    Ubah Status
+                                </button>
+                            </form>
+                        </div>
+                        <span th:if="${u.self()}" class="field-hint">Akun Anda saat ini</span>
+                    </div>
+                </article>
+            </div>
+
+            <div th:unless="${#lists.isEmpty(users)}" class="desktop-table-wrap">
+                <table class="data-table">
+                    <thead>
+                    <tr>
+                        <th scope="col">Pengguna</th>
+                        <th scope="col">Peran</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Dibuat</th>
+                        <th scope="col">Aksi</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="u : ${users}">
+                        <td>
+                            <strong th:text="${u.displayName()}">Nama</strong>
+                            <div class="field-hint" th:text="${'@' + u.username() + (u.email() != null ? ' · ' + u.email() : '')}">@username</div>
+                        </td>
+                        <td th:text="${u.role().label()}">Peran</td>
+                        <td>
+                            <span th:replace="~{fragments/components :: statusBadge(${u.active()} ? 'ok' : 'danger', ${u.active()} ? 'Aktif' : 'Nonaktif')}"></span>
+                        </td>
+                        <td class="tabular-nums" th:text="${u.createdDateText()}">Tanggal</td>
+                        <td>
+                            <div class="action-row" th:unless="${u.self()}">
+                                <form th:action="@{/users/{id}/reset-password(id=${u.id()})}" method="post">
+                                    <button type="submit" class="btn btn-secondary btn-sm" data-busy-text="Mereset...">
+                                        Reset Sandi
+                                    </button>
+                                </form>
+                                <form th:action="@{/users/{id}/status(id=${u.id()})}" method="post">
+                                    <button type="submit"
+                                            class="btn btn-sm"
+                                            th:classappend="${u.active()} ? 'btn-danger-outline' : 'btn-soft'"
+                                            data-busy-text="Memproses..."
+                                            th:text="${u.active()} ? 'Nonaktifkan' : 'Aktifkan'">
+                                        Ubah Status
+                                    </button>
+                                </form>
+                            </div>
+                            <span th:if="${u.self()}" class="field-hint">Akun aktif Anda</span>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <dialog id="dialog-tambah-pengguna"
+                class="sp-dialog"
+                aria-labelledby="dialog-user-title"
+                th:attr="data-auto-open=${formOpen != null and formOpen}">
+            <div class="dialog-head">
+                <h2 id="dialog-user-title">Tambah Pengguna Baru</h2>
+                <button type="button"
+                        class="btn btn-ghost"
+                        data-dialog-close="true"
+                        aria-label="Tutup dialog">
+                    <th:block th:replace="~{fragments/icons :: icon('close')}"></th:block>
+                </button>
+            </div>
+
+            <form th:action="@{/users}" method="post" class="form-stack">
+                <p class="field-hint">Kata sandi sementara akan dibuat acak otomatis dan ditampilkan sekali setelah disimpan.</p>
+
+                <div class="field">
+                    <label for="new-username">Nama pengguna</label>
+                    <input id="new-username"
+                           name="username"
+                           type="text"
+                           class="input"
+                           th:value="${draftUsername}"
+                           placeholder="contoh: admin.akademik"
+                           minlength="3"
+                           maxlength="60"
+                           required>
+                </div>
+
+                <div class="field">
+                    <label for="new-email">Email (opsional)</label>
+                    <input id="new-email"
+                           name="email"
+                           type="email"
+                           class="input"
+                           th:value="${draftEmail}"
+                           placeholder="contoh: akademik@kampus.ac.id"
+                           maxlength="120">
+                </div>
+
+                <div class="field">
+                    <label for="new-displayName">Nama lengkap</label>
+                    <input id="new-displayName"
+                           name="displayName"
+                           type="text"
+                           class="input"
+                           th:value="${draftDisplayName}"
+                           placeholder="contoh: Staf Akademik"
+                           maxlength="120"
+                           required>
+                </div>
+
+                <div class="field">
+                    <label for="new-role">Peran</label>
+                    <select id="new-role" name="role" class="select" required>
+                        <option th:each="r : ${roles}"
+                                th:value="${r.name()}"
+                                th:text="${r.label()}"
+                                th:selected="${draftRole == r.name()}">Peran</option>
+                    </select>
+                </div>
+
+                <div class="dialog-actions">
+                    <button type="button" class="btn btn-secondary" data-dialog-close="true">Batal</button>
+                    <button type="submit" class="btn btn-primary" data-busy-text="Menyimpan...">Simpan Pengguna</button>
+                </div>
+            </form>
+        </dialog>
+    </th:block>
+</div>
+</body>
+</html>

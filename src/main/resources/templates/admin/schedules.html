@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="id" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/shell :: head('Jadwal Kuliah', 'Jadwal kuliah mingguan Senin sampai Sabtu sesuai peran akun SATI.')}"></head>
+<body>
+<div th:replace="~{fragments/shell :: appShell('Jadwal Kuliah', 0, ~{::mainSection})}">
+    <th:block th:fragment="mainSection">
+        <div th:replace="~{fragments/components :: toast('ok', ${toastSuccess})}"></div>
+        <div th:replace="~{fragments/components :: toast('danger', ${toastError})}"></div>
+
+        <div class="page-header">
+            <div>
+                <h1>Jadwal Kuliah</h1>
+                <p class="page-subtitle">Tampilan mingguan otomatis menyesuaikan kelas yang diambil atau diampu.</p>
+            </div>
+            <div class="action-row">
+                <div class="seg-tabs" role="group" aria-label="Mode tampilan jadwal">
+                    <button type="button" class="seg-tab is-active" data-schedule-view="grid" aria-pressed="true">Grid Mingguan</button>
+                    <button type="button" class="seg-tab" data-schedule-view="list" aria-pressed="false">Daftar</button>
+                </div>
+                <button th:if="${isAdmin}" type="button" class="btn btn-accent" data-dialog-open="dialog-tambah-jadwal">
+                    <th:block th:replace="~{fragments/icons :: icon('plus')}"></th:block>
+                    <span>Tambah Jadwal</span>
+                </button>
+            </div>
+        </div>
+
+        <div th:if="${#lists.isEmpty(rows)}" class="card">
+            <div th:replace="~{fragments/components :: emptyState(
+                'Belum ada jadwal kuliah',
+                'Jadwal akan tampil setelah mata kuliah dijadwalkan atau diambil melalui KRS.',
+                ${currentUser.role().name() == 'MAHASISWA' ? '/krs' : ''},
+                ${currentUser.role().name() == 'MAHASISWA' ? 'Buka Ambil KRS' : ''}
+            )}"></div>
+        </div>
+
+        <section th:unless="${#lists.isEmpty(rows)}" data-schedule-panel="grid" aria-label="Jadwal mingguan">
+            <div class="schedule-week-grid">
+                <article th:each="col : ${weekColumns}" class="schedule-day-col">
+                    <h2 th:text="${col.dayName()}">Senin</h2>
+                    <p th:if="${#lists.isEmpty(col.items())}" class="field-hint">Tidak ada jadwal.</p>
+                    <div th:each="r : ${col.items()}" class="schedule-slot-card">
+                        <div class="action-row-between">
+                            <strong class="tabular-nums" th:text="${r.course().code()}">IF101</strong>
+                            <span class="field-hint tabular-nums" th:text="${r.schedule().startTime() + ' - ' + r.schedule().endTime()}">08:00 - 10:30</span>
+                        </div>
+                        <div th:text="${r.course().name()}">Algoritma</div>
+                        <div class="field-hint" th:text="${r.schedule().room() + ' · ' + r.lecturerName()}">R.101 · Dosen</div>
+                    </div>
+                </article>
+            </div>
+        </section>
+
+        <section th:unless="${#lists.isEmpty(rows)}" class="card" data-schedule-panel="list" hidden aria-label="Daftar jadwal">
+            <div class="desktop-table-wrap">
+                <table class="data-table">
+                    <thead>
+                    <tr>
+                        <th scope="col">Hari</th>
+                        <th scope="col">Jam</th>
+                        <th scope="col">Ruang</th>
+                        <th scope="col">Mata Kuliah</th>
+                        <th scope="col">Dosen</th>
+                        <th scope="col" th:if="${isAdmin}">Aksi</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="r : ${rows}">
+                        <td th:text="${fmt.dayLabel(r.schedule().dayOfWeek())}">Senin</td>
+                        <td class="tabular-nums" th:text="${r.schedule().startTime() + ' - ' + r.schedule().endTime()}">08:00 - 10:30</td>
+                        <td th:text="${r.schedule().room()}">R.101</td>
+                        <td>
+                            <strong th:text="${r.course().code()}">IF101</strong>
+                            <div class="field-hint" th:text="${r.course().name()}">Nama</div>
+                        </td>
+                        <td th:text="${r.lecturerName()}">Dosen</td>
+                        <td th:if="${isAdmin}">
+                            <div class="action-row">
+                                <button type="button" class="btn btn-secondary btn-sm" th:attr="data-dialog-open=${'dialog-edit-jdw-' + r.schedule().id()}">Ubah</button>
+                                <form th:action="@{/jadwal/{id}/hapus(id=${r.schedule().id()})}" method="post">
+                                    <button type="submit" class="btn btn-danger-outline btn-sm" data-busy-text="Menghapus...">Hapus</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="mobile-card-list">
+                <article th:each="r : ${rows}" class="card-soft mobile-card-row">
+                    <div class="mobile-card-head">
+                        <div>
+                            <strong th:text="${r.course().code() + ' - ' + r.course().name()}">IF101</strong>
+                            <div class="field-hint" th:text="${fmt.dayLabel(r.schedule().dayOfWeek()) + ' · ' + r.schedule().startTime() + ' - ' + r.schedule().endTime()}">Waktu</div>
+                            <div class="field-hint" th:text="${r.schedule().room() + ' · ' + r.lecturerName()}">Ruang</div>
+                        </div>
+                    </div>
+                    <div th:if="${isAdmin}" class="action-row">
+                        <button type="button" class="btn btn-secondary btn-sm" th:attr="data-dialog-open=${'dialog-edit-jdw-' + r.schedule().id()}">Ubah</button>
+                        <form th:action="@{/jadwal/{id}/hapus(id=${r.schedule().id()})}" method="post">
+                            <button type="submit" class="btn btn-danger-outline btn-sm" data-busy-text="Menghapus...">Hapus</button>
+                        </form>
+                    </div>
+                </article>
+            </div>
+        </section>
+
+        <th:block th:if="${isAdmin}">
+            <dialog th:each="r : ${rows}" th:id="${'dialog-edit-jdw-' + r.schedule().id()}" class="sp-dialog" th:attr="aria-labelledby=${'edit-jdw-title-' + r.schedule().id()}">
+                <div class="dialog-head">
+                    <h2 th:id="${'edit-jdw-title-' + r.schedule().id()}">Ubah Jadwal</h2>
+                    <button type="button" class="btn btn-ghost" data-dialog-close="true" aria-label="Tutup dialog">
+                        <th:block th:replace="~{fragments/icons :: icon('close')}"></th:block>
+                    </button>
+                </div>
+                <form th:action="@{/jadwal/{id}/ubah(id=${r.schedule().id()})}" method="post" class="form-stack">
+                    <div class="field">
+                        <label th:for="${'edit-jdw-mk-' + r.schedule().id()}">Mata kuliah</label>
+                        <select th:id="${'edit-jdw-mk-' + r.schedule().id()}" name="courseId" class="select" required>
+                            <option th:each="c : ${allCourses}" th:value="${c.id()}" th:text="${c.code() + ' - ' + c.name()}" th:selected="${r.course().id().equals(c.id())}">MK</option>
+                        </select>
+                    </div>
+                    <div class="form-grid-2">
+                        <div class="field">
+                            <label th:for="${'edit-jdw-day-' + r.schedule().id()}">Hari</label>
+                            <select th:id="${'edit-jdw-day-' + r.schedule().id()}" name="dayOfWeek" class="select" required>
+                                <option th:each="d : ${dayNames}" th:value="${d.value()}" th:text="${d.label()}" th:selected="${r.schedule().dayOfWeek() == d.value()}">Senin</option>
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label th:for="${'edit-jdw-room-' + r.schedule().id()}">Ruang</label>
+                            <input th:id="${'edit-jdw-room-' + r.schedule().id()}" name="room" type="text" class="input" th:value="${r.schedule().room()}" required>
+                        </div>
+                    </div>
+                    <div class="form-grid-2">
+                        <div class="field">
+                            <label th:for="${'edit-jdw-start-' + r.schedule().id()}">Jam mulai</label>
+                            <input th:id="${'edit-jdw-start-' + r.schedule().id()}" name="startTime" type="time" class="input" th:value="${r.schedule().startTime()}" required>
+                        </div>
+                        <div class="field">
+                            <label th:for="${'edit-jdw-end-' + r.schedule().id()}">Jam selesai</label>
+                            <input th:id="${'edit-jdw-end-' + r.schedule().id()}" name="endTime" type="time" class="input" th:value="${r.schedule().endTime()}" required>
+                        </div>
+                    </div>
+                    <div class="dialog-actions">
+                        <button type="button" class="btn btn-secondary" data-dialog-close="true">Batal</button>
+                        <button type="submit" class="btn btn-primary" data-busy-text="Menyimpan...">Simpan Perubahan</button>
+                    </div>
+                </form>
+            </dialog>
+
+            <dialog id="dialog-tambah-jadwal" class="sp-dialog" aria-labelledby="tambah-jdw-title" th:attr="data-auto-open=${formOpen != null and formOpen}">
+                <div class="dialog-head">
+                    <h2 id="tambah-jdw-title">Tambah Jadwal Kuliah</h2>
+                    <button type="button" class="btn btn-ghost" data-dialog-close="true" aria-label="Tutup dialog">
+                        <th:block th:replace="~{fragments/icons :: icon('close')}"></th:block>
+                    </button>
+                </div>
+                <form th:action="@{/jadwal}" method="post" class="form-stack">
+                    <div class="field">
+                        <label for="add-jdw-mk">Mata kuliah</label>
+                        <select id="add-jdw-mk" name="courseId" class="select" required>
+                            <option th:each="c : ${allCourses}" th:value="${c.id()}" th:text="${c.code() + ' - ' + c.name()}">MK</option>
+                        </select>
+                    </div>
+                    <div class="form-grid-2">
+                        <div class="field">
+                            <label for="add-jdw-day">Hari</label>
+                            <select id="add-jdw-day" name="dayOfWeek" class="select" required>
+                                <option th:each="d : ${dayNames}" th:value="${d.value()}" th:text="${d.label()}">Senin</option>
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label for="add-jdw-room">Ruang</label>
+                            <input id="add-jdw-room" name="room" type="text" class="input" placeholder="contoh: R.101" required>
+                        </div>
+                    </div>
+                    <div class="form-grid-2">
+                        <div class="field">
+                            <label for="add-jdw-start">Jam mulai</label>
+                            <input id="add-jdw-start" name="startTime" type="time" class="input" value="08:00" required>
+                        </div>
+                        <div class="field">
+                            <label for="add-jdw-end">Jam selesai</label>
+                            <input id="add-jdw-end" name="endTime" type="time" class="input" value="10:30" required>
+                        </div>
+                    </div>
+                    <div class="dialog-actions">
+                        <button type="button" class="btn btn-secondary" data-dialog-close="true">Batal</button>
+                        <button type="submit" class="btn btn-primary" data-busy-text="Menyimpan...">Simpan Jadwal</button>
+                    </div>
+                </form>
+            </dialog>
+        </th:block>
+    </th:block>
+</div>
+</body>
+</html>

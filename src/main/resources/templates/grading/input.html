@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="id" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/shell :: head('Input Nilai', 'Kelola nilai Tugas, UTS, dan UAS mahasiswa dengan rumus akademik 30/30/40.')}"></head>
+<body>
+<div th:replace="~{fragments/shell :: appShell('Input Nilai', 0, ~{::mainSection})}">
+    <th:block th:fragment="mainSection">
+        <div th:replace="~{fragments/components :: toast('ok', ${toastSuccess})}"></div>
+        <div th:replace="~{fragments/components :: toast('danger', ${toastError})}"></div>
+
+        <div th:replace="~{fragments/components :: pageHeader(
+            'Input Nilai Mata Kuliah',
+            'Rumus nilai akhir: 30% Tugas + 30% UTS + 40% UAS. Kolom Tugas otomatis terisi rata-rata tugas final jika tersedia.'
+        )}"></div>
+
+        <div th:if="${#lists.isEmpty(courses)}" class="card">
+            <div th:replace="~{fragments/components :: emptyState(
+                'Belum ada mata kuliah tersedia',
+                'Anda belum mengampu mata kuliah apa pun saat ini.',
+                '/kelas',
+                'Lihat Kelas Saya'
+            )}"></div>
+        </div>
+
+        <th:block th:unless="${#lists.isEmpty(courses)}">
+            <section class="card mb-4" aria-label="Pilih mata kuliah">
+                <form th:action="@{/nilai}" method="get" class="action-row" data-auto-submit="true">
+                    <label for="select-mk-nilai">Pilih mata kuliah:</label>
+                    <select id="select-mk-nilai" name="matkul" class="select select-compact">
+                        <option th:each="c : ${courses}"
+                                th:value="${c.id()}"
+                                th:text="${c.code() + ' - ' + c.name()}"
+                                th:selected="${selectedCourseId != null and selectedCourseId.equals(c.id())}">MK</option>
+                    </select>
+                </form>
+            </section>
+
+            <section th:if="${roster != null}" class="card" aria-label="Daftar peserta dan nilai">
+                <div class="action-row-between mb-4">
+                    <div>
+                        <h2 th:text="${roster.course().code() + ' - ' + roster.course().name()}">IF101</h2>
+                        <p class="field-hint mt-1" th:text="${roster.course().credits() + ' SKS · Semester ' + roster.course().semester()}">Detail MK</p>
+                    </div>
+                </div>
+
+                <div th:if="${#lists.isEmpty(roster.rows())}">
+                    <div th:replace="~{fragments/components :: emptyState(
+                        'Belum ada mahasiswa mengambil mata kuliah ini',
+                        'Mahasiswa yang mengambil mata kuliah ini melalui KRS akan muncul di sini.',
+                        '',
+                        ''
+                    )}"></div>
+                </div>
+
+                <div th:unless="${#lists.isEmpty(roster.rows())}" class="desktop-table-wrap">
+                    <table class="data-table">
+                        <thead>
+                        <tr>
+                            <th scope="col">NIM</th>
+                            <th scope="col">Nama Mahasiswa</th>
+                            <th scope="col">Tugas (30%)</th>
+                            <th scope="col">UTS (30%)</th>
+                            <th scope="col">UAS (40%)</th>
+                            <th scope="col">Akhir / Huruf</th>
+                            <th scope="col">Aksi</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="r : ${roster.rows()}">
+                            <td class="tabular-nums"><strong th:text="${r.nim()}">11S25001</strong></td>
+                            <td th:text="${r.studentName()}">Nama</td>
+                            <td colspan="3">
+                                <form th:id="${'form-nilai-' + r.studentUserId()}"
+                                      th:action="@{/nilai/{cid}/{sid}(cid=${roster.course().id()}, sid=${r.studentUserId()})}"
+                                      method="post"
+                                      class="action-row">
+                                    <label th:for="${'tgs-' + r.studentUserId()}" class="sr-only">Nilai Tugas</label>
+                                    <input th:id="${'tgs-' + r.studentUserId()}"
+                                           name="assignmentScore"
+                                           type="number"
+                                           step="0.1"
+                                           min="0"
+                                           max="100"
+                                           class="input input-compact"
+                                           th:value="${r.enrollment().graded() ? r.enrollment().assignmentScore() : (r.suggestedAssignmentScore() != null ? r.suggestedAssignmentScore() : '')}"
+                                           required>
+
+                                    <label th:for="${'uts-' + r.studentUserId()}" class="sr-only">Nilai UTS</label>
+                                    <input th:id="${'uts-' + r.studentUserId()}"
+                                           name="midtermScore"
+                                           type="number"
+                                           step="0.1"
+                                           min="0"
+                                           max="100"
+                                           class="input input-compact"
+                                           th:value="${r.enrollment().graded() ? r.enrollment().midtermScore() : ''}"
+                                           required>
+
+                                    <label th:for="${'uas-' + r.studentUserId()}" class="sr-only">Nilai UAS</label>
+                                    <input th:id="${'uas-' + r.studentUserId()}"
+                                           name="finalExamScore"
+                                           type="number"
+                                           step="0.1"
+                                           min="0"
+                                           max="100"
+                                           class="input input-compact"
+                                           th:value="${r.enrollment().graded() ? r.enrollment().finalExamScore() : ''}"
+                                           required>
+                                </form>
+                            </td>
+                            <td class="tabular-nums">
+                                <th:block th:if="${r.enrollment().graded()}">
+                                    <strong th:text="${fmt.decimal1(r.enrollment().finalScore())}">85,0</strong>
+                                    <span th:replace="~{fragments/components :: statusBadge('ok', ${r.enrollment().grade().letter()})}"></span>
+                                </th:block>
+                                <span th:unless="${r.enrollment().graded()}" class="field-hint">Belum dinilai</span>
+                            </td>
+                            <td>
+                                <div class="action-row">
+                                    <button type="submit" th:form="${'form-nilai-' + r.studentUserId()}" class="btn btn-primary btn-sm" data-busy-text="Menyimpan...">Simpan</button>
+                                    <form th:if="${r.enrollment().graded()}"
+                                          th:action="@{/nilai/{cid}/{sid}/hapus(cid=${roster.course().id()}, sid=${r.studentUserId()})}"
+                                          method="post">
+                                        <button type="submit" class="btn btn-danger-outline btn-sm" data-busy-text="...">Hapus</button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div th:unless="${#lists.isEmpty(roster.rows())}" class="mobile-card-list">
+                    <article th:each="r : ${roster.rows()}" class="card-soft mobile-card-row">
+                        <div class="mobile-card-head">
+                            <div>
+                                <strong th:text="${r.studentName()}">Nama</strong>
+                                <div class="field-hint tabular-nums" th:text="${r.nim()}">11S25001</div>
+                            </div>
+                            <th:block th:if="${r.enrollment().graded()}">
+                                <span th:replace="~{fragments/components :: statusBadge('ok', ${fmt.decimal1(r.enrollment().finalScore()) + ' (' + r.enrollment().grade().letter() + ')'})}"></span>
+                            </th:block>
+                        </div>
+                        <form th:action="@{/nilai/{cid}/{sid}(cid=${roster.course().id()}, sid=${r.studentUserId()})}" method="post" class="form-stack">
+                            <div class="form-grid-2">
+                                <div class="field">
+                                    <label th:for="${'m-tgs-' + r.studentUserId()}">Tugas</label>
+                                    <input th:id="${'m-tgs-' + r.studentUserId()}" name="assignmentScore" type="number" step="0.1" min="0" max="100" class="input"
+                                           th:value="${r.enrollment().graded() ? r.enrollment().assignmentScore() : (r.suggestedAssignmentScore() != null ? r.suggestedAssignmentScore() : '')}" required>
+                                </div>
+                                <div class="field">
+                                    <label th:for="${'m-uts-' + r.studentUserId()}">UTS</label>
+                                    <input th:id="${'m-uts-' + r.studentUserId()}" name="midtermScore" type="number" step="0.1" min="0" max="100" class="input"
+                                           th:value="${r.enrollment().graded() ? r.enrollment().midtermScore() : ''}" required>
+                                </div>
+                                <div class="field">
+                                    <label th:for="${'m-uas-' + r.studentUserId()}">UAS</label>
+                                    <input th:id="${'m-uas-' + r.studentUserId()}" name="finalExamScore" type="number" step="0.1" min="0" max="100" class="input"
+                                           th:value="${r.enrollment().graded() ? r.enrollment().finalExamScore() : ''}" required>
+                                </div>
+                            </div>
+                            <button type="submit" class="btn btn-primary btn-sm" data-busy-text="Menyimpan...">Simpan Nilai</button>
+                        </form>
+                    </article>
+                </div>
+
+                <div th:if="${isAdmin and !#lists.isEmpty(roster.enrollableStudents())}" class="card-soft mt-4">
+                    <h3>Input Nilai Mahasiswa Tambahan (Admin)</h3>
+                    <p class="field-hint mt-1">
+                        Admin dapat menilai mahasiswa yang belum mengambil KRS lewat daftar di bawah ini:
+                    </p>
+                    <div th:each="opt : ${roster.enrollableStudents()}" class="task-row mt-2">
+                        <div class="task-main">
+                            <strong th:text="${opt.nim() + ' - ' + opt.displayName()}">Mahasiswa</strong>
+                        </div>
+                        <form th:action="@{/nilai/{cid}/{sid}(cid=${roster.course().id()}, sid=${opt.userId()})}" method="post" class="action-row">
+                            <label th:for="${'adm-tgs-' + opt.userId()}" class="sr-only">Tugas</label>
+                            <input th:id="${'adm-tgs-' + opt.userId()}" name="assignmentScore" type="number" step="0.1" min="0" max="100" placeholder="Tugas" class="input input-compact" required>
+                            <label th:for="${'adm-uts-' + opt.userId()}" class="sr-only">UTS</label>
+                            <input th:id="${'adm-uts-' + opt.userId()}" name="midtermScore" type="number" step="0.1" min="0" max="100" placeholder="UTS" class="input input-compact" required>
+                            <label th:for="${'adm-uas-' + opt.userId()}" class="sr-only">UAS</label>
+                            <input th:id="${'adm-uas-' + opt.userId()}" name="finalExamScore" type="number" step="0.1" min="0" max="100" placeholder="UAS" class="input input-compact" required>
+                            <button type="submit" class="btn btn-soft btn-sm">Simpan</button>
+                        </form>
+                    </div>
+                </div>
+            </section>
+        </th:block>
+    </th:block>
+</div>
+</body>
+</html>

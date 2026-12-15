@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="id" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/shell :: head('Daftar Akun', 'Daftarkan akun Mahasiswa atau Dosen baru di Sistem Akademik Terpadu Institut.')}"></head>
+<body>
+<div class="login-shell">
+    <a href="#form-daftar" class="skip-link">Lewati ke formulir pendaftaran</a>
+
+    <aside class="login-hero" aria-label="Informasi pendaftaran akun">
+        <div class="login-hero-inner">
+            <a th:href="@{/login}" class="hero-brand">
+                <span class="hero-brand-mark">
+                    <th:block th:replace="~{fragments/icons :: brandMark}"></th:block>
+                </span>
+                <span class="brand-name">SATI</span>
+            </a>
+
+            <div class="login-hero-copy">
+                <h1>Buat akun akademik SATI.</h1>
+                <ul class="hero-points">
+                    <li>
+                        <th:block th:replace="~{fragments/icons :: icon('check')}"></th:block>
+                        <span>Mahasiswa: sesuaikan awalan username dan NIM dengan program studi</span>
+                    </li>
+                    <li>
+                        <th:block th:replace="~{fragments/icons :: icon('check')}"></th:block>
+                        <span>Dosen: gunakan NIDN resmi dan bidang keahlian Anda</span>
+                    </li>
+                    <li>
+                        <th:block th:replace="~{fragments/icons :: icon('check')}"></th:block>
+                        <span>Akun Admin dikelola langsung oleh administrator sistem</span>
+                    </li>
+                </ul>
+            </div>
+
+            <div class="login-hero-footer">
+                <div class="login-hero-illu">
+                    <th:block th:replace="~{fragments/icons :: icon('hero-academic')}"></th:block>
+                </div>
+                <p class="hero-copyright">&copy; 2026 SATI</p>
+            </div>
+        </div>
+    </aside>
+
+    <main id="form-daftar" class="login-main">
+        <div class="login-topbar">
+            <button type="button"
+                    class="btn btn-secondary"
+                    data-theme-toggle="true"
+                    aria-pressed="false"
+                    aria-label="Mode Terang, ganti ke mode gelap">
+                <th:block th:replace="~{fragments/icons :: icon('sun')}"></th:block>
+                <span data-theme-label="true">Mode Terang</span>
+            </button>
+        </div>
+
+        <section class="login-card" aria-labelledby="register-form-title">
+            <div>
+                <h2 id="register-form-title">Pendaftaran akun baru</h2>
+                <p class="field-hint mt-1">Pilih peran Anda lalu lengkapi formulir. Kata sandi minimal 10 karakter.</p>
+            </div>
+
+            <div class="seg-tabs" role="tablist" aria-label="Jenis akun">
+                <button type="button"
+                        role="tab"
+                        class="seg-tab"
+                        th:classappend="${activeTab != 'dosen'} ? 'is-active' : ''"
+                        th:attr="aria-selected=${activeTab != 'dosen'}"
+                        data-reg-tab="mahasiswa">
+                    Mahasiswa
+                </button>
+                <button type="button"
+                        role="tab"
+                        class="seg-tab"
+                        th:classappend="${activeTab == 'dosen'} ? 'is-active' : ''"
+                        th:attr="aria-selected=${activeTab == 'dosen'}"
+                        data-reg-tab="dosen">
+                    Dosen
+                </button>
+            </div>
+
+            <div th:if="${errorMessage != null}" class="banner banner-danger" role="alert">
+                <th:block th:replace="~{fragments/icons :: icon('alert')}"></th:block>
+                <span th:text="${errorMessage}">Pendaftaran gagal.</span>
+            </div>
+
+            <div data-reg-panel="mahasiswa" th:hidden="${activeTab == 'dosen'}">
+                <form th:action="@{/register}" method="post" class="form-stack">
+                    <input type="hidden" name="accountType" value="MAHASISWA">
+
+                    <div class="field">
+                        <label for="reg-prodi">Program studi</label>
+                        <select id="reg-prodi" name="studyProgram" class="select" required>
+                            <option th:each="p : ${studyPrograms}"
+                                    th:value="${p.name()}"
+                                    th:text="${p.label() + ' (' + p.usernamePrefix() + ' / ' + p.nimPrefix() + ')'}"
+                                    th:selected="${selectedProdi == p.name()}">Informatika</option>
+                        </select>
+                    </div>
+
+                    <div class="form-grid-2">
+                        <div class="field">
+                            <label for="reg-mhs-username">Nama pengguna</label>
+                            <input id="reg-mhs-username"
+                                   name="username"
+                                   type="text"
+                                   class="input"
+                                   th:value="${activeTab != 'dosen' ? username : ''}"
+                                   autocomplete="username"
+                                   placeholder="contoh: ifs25009"
+                                   minlength="3"
+                                   maxlength="60"
+                                   required>
+                        </div>
+                        <div class="field">
+                            <label for="reg-mhs-nim">NIM</label>
+                            <input id="reg-mhs-nim"
+                                   name="nim"
+                                   type="text"
+                                   class="input"
+                                   th:value="${nim}"
+                                   placeholder="contoh: 11S25009"
+                                   minlength="4"
+                                   maxlength="20"
+                                   required>
+                        </div>
+                    </div>
+
+                    <div class="field">
+                        <label for="reg-mhs-name">Nama lengkap</label>
+                        <input id="reg-mhs-name"
+                               name="displayName"
+                               type="text"
+                               class="input"
+                               th:value="${activeTab != 'dosen' ? displayName : ''}"
+                               autocomplete="name"
+                               placeholder="Nama sesuai kartu mahasiswa"
+                               maxlength="120"
+                               required>
+                    </div>
+
+                    <div class="form-grid-2">
+                        <div class="field">
+                            <label for="reg-mhs-email">Email (opsional)</label>
+                            <input id="reg-mhs-email"
+                                   name="email"
+                                   type="email"
+                                   class="input"
+                                   th:value="${activeTab != 'dosen' ? email : ''}"
+                                   autocomplete="email"
+                                   placeholder="nama@mail.ac.id"
+                                   maxlength="120">
+                        </div>
+                        <div class="field">
+                            <label for="reg-mhs-year">Angkatan</label>
+                            <input id="reg-mhs-year"
+                                   name="entryYear"
+                                   type="number"
+                                   class="input"
+                                   th:value="${entryYear != null and !entryYear.isEmpty() ? entryYear : '2025'}"
+                                   min="1990"
+                                   max="2099"
+                                   required>
+                        </div>
+                    </div>
+
+                    <div class="form-grid-2">
+                        <div class="field">
+                            <label for="reg-mhs-password">Kata sandi</label>
+                            <div class="input-icon-wrap">
+                                <input id="reg-mhs-password"
+                                       name="password"
+                                       type="password"
+                                       class="input input-with-right"
+                                       autocomplete="new-password"
+                                       placeholder="Min. 10 karakter"
+                                       minlength="10"
+                                       maxlength="120"
+                                       required>
+                                <button type="button"
+                                        class="input-icon-btn"
+                                        data-password-toggle="reg-mhs-password"
+                                        aria-pressed="false"
+                                        aria-label="Tampilkan kata sandi">
+                                    <th:block th:replace="~{fragments/icons :: icon('eye')}"></th:block>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="field">
+                            <label for="reg-mhs-confirm">Konfirmasi sandi</label>
+                            <input id="reg-mhs-confirm"
+                                   name="confirmPassword"
+                                   type="password"
+                                   class="input"
+                                   autocomplete="new-password"
+                                   placeholder="Ulangi kata sandi"
+                                   minlength="10"
+                                   maxlength="120"
+                                   required>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary btn-block btn-lg" data-busy-text="Menyimpan akun...">
+                        Daftar Mahasiswa
+                    </button>
+                </form>
+            </div>
+
+            <div data-reg-panel="dosen" th:hidden="${activeTab != 'dosen'}">
+                <form th:action="@{/register}" method="post" class="form-stack">
+                    <input type="hidden" name="accountType" value="DOSEN">
+
+                    <div class="field">
+                        <label for="reg-dsn-nidn">NIDN (digunakan sebagai nama pengguna)</label>
+                        <input id="reg-dsn-nidn"
+                               name="nidn"
+                               type="text"
+                               class="input"
+                               th:value="${nidn}"
+                               placeholder="contoh: 0401018802"
+                               minlength="3"
+                               maxlength="20"
+                               required>
+                    </div>
+
+                    <div class="field">
+                        <label for="reg-dsn-name">Nama lengkap dan gelar</label>
+                        <input id="reg-dsn-name"
+                               name="displayName"
+                               type="text"
+                               class="input"
+                               th:value="${activeTab == 'dosen' ? displayName : ''}"
+                               placeholder="contoh: Budi Santoso"
+                               maxlength="120"
+                               required>
+                    </div>
+
+                    <div class="form-grid-2">
+                        <div class="field">
+                            <label for="reg-dsn-email">Email (opsional)</label>
+                            <input id="reg-dsn-email"
+                                   name="email"
+                                   type="email"
+                                   class="input"
+                                   th:value="${activeTab == 'dosen' ? email : ''}"
+                                   placeholder="dosen@kampus.ac.id"
+                                   maxlength="120">
+                        </div>
+                        <div class="field">
+                            <label for="reg-dsn-expertise">Bidang keahlian</label>
+                            <input id="reg-dsn-expertise"
+                                   name="expertise"
+                                   type="text"
+                                   class="input"
+                                   th:value="${expertise}"
+                                   placeholder="contoh: Rekayasa Perangkat Lunak"
+                                   maxlength="120"
+                                   required>
+                        </div>
+                    </div>
+
+                    <div class="form-grid-2">
+                        <div class="field">
+                            <label for="reg-dsn-password">Kata sandi</label>
+                            <div class="input-icon-wrap">
+                                <input id="reg-dsn-password"
+                                       name="password"
+                                       type="password"
+                                       class="input input-with-right"
+                                       autocomplete="new-password"
+                                       placeholder="Min. 10 karakter"
+                                       minlength="10"
+                                       maxlength="120"
+                                       required>
+                                <button type="button"
+                                        class="input-icon-btn"
+                                        data-password-toggle="reg-dsn-password"
+                                        aria-pressed="false"
+                                        aria-label="Tampilkan kata sandi">
+                                    <th:block th:replace="~{fragments/icons :: icon('eye')}"></th:block>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="field">
+                            <label for="reg-dsn-confirm">Konfirmasi sandi</label>
+                            <input id="reg-dsn-confirm"
+                                   name="confirmPassword"
+                                   type="password"
+                                   class="input"
+                                   autocomplete="new-password"
+                                   placeholder="Ulangi kata sandi"
+                                   minlength="10"
+                                   maxlength="120"
+                                   required>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary btn-block btn-lg" data-busy-text="Menyimpan akun...">
+                        Daftar Dosen
+                    </button>
+                </form>
+            </div>
+
+            <a th:href="@{/login}" class="btn btn-secondary btn-block">Kembali ke halaman Masuk</a>
+        </section>
+    </main>
+</div>
+</body>
+</html>

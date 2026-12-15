@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="id" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/shell :: head('Pengaturan AI', 'Status konfigurasi layanan AI berbasis variabel lingkungan dan uji koneksi pada SATI.')}"></head>
+<body>
+<div th:replace="~{fragments/shell :: appShell('Pengaturan AI', 0, ~{::mainSection})}">
+    <th:block th:fragment="mainSection">
+        <div th:replace="~{fragments/components :: toast('ok', ${toastSuccess})}"></div>
+        <div th:replace="~{fragments/components :: toast('danger', ${toastError})}"></div>
+
+        <div th:replace="~{fragments/components :: pageHeader(
+            'Pengaturan Layanan AI',
+            'Kunci API AI dibaca dari variabel lingkungan (.env) agar tidak pernah tersimpan sebagai teks biasa di basis data atau repositori.'
+        )}"></div>
+
+        <section class="card form-stack" aria-label="Status konfigurasi AI">
+            <div class="action-row-between">
+                <h2>Status Layanan</h2>
+                <span th:replace="~{fragments/components :: statusBadge(${status.active()} ? 'ok' : 'warn', ${status.active()} ? 'Aktif' : 'Belum Aktif')}"></span>
+            </div>
+
+            <div class="form-grid-2">
+                <div class="card-soft">
+                    <div class="field-hint">Host Endpoint</div>
+                    <strong th:text="${status.host()}">-</strong>
+                </div>
+                <div class="card-soft">
+                    <div class="field-hint">Model</div>
+                    <strong th:text="${status.model()}">-</strong>
+                </div>
+                <div class="card-soft">
+                    <div class="field-hint">Kunci API (tersamar)</div>
+                    <strong class="mono-code" th:text="${status.maskedKey()}">Belum diatur</strong>
+                </div>
+                <div class="card-soft">
+                    <div class="field-hint">Mode Vision</div>
+                    <strong th:text="${status.vision() ? 'Aktif' : 'Nonaktif (khusus teks P0)'}">Nonaktif</strong>
+                </div>
+            </div>
+
+            <div class="card-soft">
+                <h3>Cara Mengaktifkan</h3>
+                <p class="field-hint mt-1">
+                    Atur variabel lingkungan <code>OPENAI_ENDPOINT</code>, <code>OPENAI_KEY</code>, dan <code>OPENAI_MODEL</code> pada berkas <code>.env</code> server lalu mulai ulang aplikasi.
+                </p>
+            </div>
+
+            <div>
+                <form th:action="@{/pengaturan-ai/uji}" method="post">
+                    <button type="submit" class="btn btn-primary" th:disabled="${!status.active()}" data-busy-text="Menguji koneksi...">
+                        Uji Koneksi AI
+                    </button>
+                </form>
+            </div>
+        </section>
+    </th:block>
+</div>
+</body>
+</html>

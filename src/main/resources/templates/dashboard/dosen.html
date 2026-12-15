@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="id" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/shell :: head('Beranda Dosen', 'Ringkasan kelas yang diampu, draf penilaian AI menunggu persetujuan, dan jadwal mengajar.')}"></head>
+<body>
+<div th:replace="~{fragments/shell :: appShell('Beranda', ${summary.lecturer().pendingApprovalCount()}, ~{::mainSection})}">
+    <th:block th:fragment="mainSection">
+        <div th:replace="~{fragments/components :: toast('ok', ${toastSuccess})}"></div>
+        <div th:replace="~{fragments/components :: toast('danger', ${toastError})}"></div>
+
+        <section class="card hero-banner mb-4" aria-label="Sapaan dosen">
+            <div>
+                <h1 th:text="${greeting + ', ' + currentUser.displayName()}">Selamat pagi, Dosen</h1>
+                <p class="page-subtitle"
+                   th:text="${todayFormatted + (summary.lecturer().profile() != null ? ' · NIDN ' + summary.lecturer().profile().nidn() + ' · ' + summary.lecturer().profile().expertise() : '')}">Tanggal</p>
+            </div>
+            <div class="action-row">
+                <a th:href="@{/kelas}" class="btn btn-primary">Kelola Kelas</a>
+                <a th:href="@{/nilai}" class="btn btn-secondary">Input Nilai</a>
+                <a th:href="@{/jadwal}" class="btn btn-secondary">Jadwal Mengajar</a>
+            </div>
+        </section>
+
+        <section class="kpi-grid mb-4" aria-label="Statistik pengajaran">
+            <article class="card metric-card kpi-card-primary">
+                <span class="metric-label">Mata Kuliah Diampu</span>
+                <strong class="metric-value tabular-nums" th:text="${summary.lecturer().courseCount()}">0</strong>
+            </article>
+            <article class="card metric-card kpi-card-info">
+                <span class="metric-label">Total Peserta</span>
+                <strong class="metric-value tabular-nums" th:text="${summary.lecturer().totalParticipants()}">0</strong>
+            </article>
+            <article class="card metric-card kpi-card-warn">
+                <span class="metric-label">Menunggu Persetujuan AI</span>
+                <strong class="metric-value tabular-nums" th:text="${summary.lecturer().pendingApprovalCount()}">0</strong>
+            </article>
+            <article class="card metric-card kpi-card-primary">
+                <span class="metric-label">Tugas Aktif</span>
+                <strong class="metric-value tabular-nums" th:text="${summary.lecturer().activeAssignmentCount()}">0</strong>
+            </article>
+        </section>
+
+        <section class="dashboard-two-col mb-4" aria-label="Tindakan dan jadwal dosen">
+            <article class="card">
+                <h2>Perlu Dicek Hari Ini</h2>
+                <div th:if="${#lists.isEmpty(summary.lecturer().needsCheckItems())}" class="mt-3">
+                    <div th:replace="~{fragments/components :: emptyState(
+                        'Semua tugas sudah rapi',
+                        'Tidak ada draf penilaian AI atau tugas tanpa rubrik yang menunggu.',
+                        '/kelas',
+                        'Buka Kelas Saya'
+                    )}"></div>
+                </div>
+                <ul th:unless="${#lists.isEmpty(summary.lecturer().needsCheckItems())}" class="task-list mt-3">
+                    <li th:each="item : ${summary.lecturer().needsCheckItems()}" class="task-row">
+                        <div class="task-main">
+                            <a th:href="${item.submissionId() != null ? '/kelas/' + item.courseId() + '/tugas/' + item.assignmentId() + '/pengumpulan/' + item.submissionId() : '/kelas/' + item.courseId() + '?tab=tugas'}"
+                               class="text-link"
+                               th:text="${item.title()}">Item</a>
+                            <div class="field-hint" th:text="${item.detail()}">Detail</div>
+                        </div>
+                        <span th:replace="~{fragments/components :: statusBadge(${item.badgeVariant()}, ${item.badgeLabel()})}"></span>
+                    </li>
+                </ul>
+            </article>
+
+            <article class="card">
+                <div class="section-head">
+                    <h2>Jadwal Mengajar Hari Ini</h2>
+                    <a th:href="@{/jadwal}" class="text-link">Lihat Semua</a>
+                </div>
+                <div th:if="${#lists.isEmpty(summary.lecturer().todaySchedules())}" class="mt-3">
+                    <p class="field-hint">Tidak ada jadwal mengajar hari ini.</p>
+                </div>
+                <ul th:unless="${#lists.isEmpty(summary.lecturer().todaySchedules())}" class="task-list mt-3">
+                    <li th:each="sch : ${summary.lecturer().todaySchedules()}" class="task-row">
+                        <div class="task-main">
+                            <strong th:text="${sch.courseCode() + ' - ' + sch.courseName()}">IF101</strong>
+                            <div class="field-hint" th:text="${sch.room()}">R.101</div>
+                        </div>
+                        <span class="status-chip status-info tabular-nums" th:text="${sch.startTime() + ' - ' + sch.endTime()}">08:00</span>
+                    </li>
+                </ul>
+            </article>
+        </section>
+
+        <section class="dashboard-two-col" aria-label="Distribusi nilai dan pengumpulan terbaru">
+            <article class="card">
+                <h2>Distribusi Nilai Mata Kuliah</h2>
+                <div class="chart-wrap mt-3">
+                    <svg class="usage-chart-svg" viewBox="0 0 440 170" width="440" height="170" role="img" aria-label="Distribusi nilai huruf A sampai E">
+                        <line class="chart-gridline" x1="24" y1="36" x2="424" y2="36"/>
+                        <line class="chart-gridline" x1="24" y1="88" x2="424" y2="88"/>
+                        <line class="chart-axis" x1="24" y1="140" x2="424" y2="140"/>
+                        <g th:each="b : ${gradeBars}">
+                            <rect class="chart-bar" th:attr="x=${b.x()}, y=${b.y()}, width=${b.width()}, height=${b.height()}" rx="6"/>
+                            <text class="chart-value tabular-nums" th:attr="x=${b.x() + b.width() / 2}, y=${b.y() - 6}" text-anchor="middle" th:text="${b.count()}">0</text>
+                            <text class="chart-label" th:attr="x=${b.x() + b.width() / 2}, y=158" text-anchor="middle" th:text="${b.letter()}">A</text>
+                        </g>
+                    </svg>
+                </div>
+            </article>
+
+            <article class="card">
+                <h2>Pengumpulan Terbaru</h2>
+                <div th:if="${#lists.isEmpty(summary.lecturer().recentSubmissions())}" class="mt-3">
+                    <p class="field-hint">Belum ada pengumpulan tugas mahasiswa.</p>
+                </div>
+                <ul th:unless="${#lists.isEmpty(summary.lecturer().recentSubmissions())}" class="timeline-list mt-3">
+                    <li th:each="sub : ${summary.lecturer().recentSubmissions()}" class="timeline-item">
+                        <div>
+                            <a th:href="@{/kelas/{cid}/tugas/{aid}/pengumpulan/{sid}(cid=${sub.courseId()}, aid=${sub.assignmentId()}, sid=${sub.submissionId()})}"
+                               class="text-link"
+                               th:text="${sub.courseCode() + ' · ' + sub.studentName()}">Mahasiswa</a>
+                            <div class="timeline-detail" th:text="${sub.assignmentTitle()}">Tugas</div>
+                        </div>
+                        <span th:replace="~{fragments/components :: statusBadge(${sub.status().name() == 'FINAL' ? 'ok' : (sub.status().name() == 'GAGAL' ? 'danger' : 'info')}, ${sub.status().label()})}"></span>
+                    </li>
+                </ul>
+            </article>
+        </section>
+    </th:block>
+</div>
+</body>
+</html>

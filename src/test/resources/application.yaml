@@ -1,0 +1,15 @@
+sati:
+  db:
+    connection: h2
+    h2-url: jdbc:h2:mem:sati_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
+  root-username: admin
+  root-password: admin
+  root-name: Administrator
+  demo-enabled: true
+  demo-access-code: "1234"
+  remember-me-key: test-remember-me-key
+  upload-dir: target/test-uploads
+  ai-endpoint: ""
+  ai-key: ""
+  ai-model: ""
+  ai-vision: false

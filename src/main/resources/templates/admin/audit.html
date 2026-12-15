@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="id" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/shell :: head('Log Audit Sistem', 'Pantau seluruh aktivitas penting pengguna di Sistem Akademik Terpadu Institut.')}"></head>
+<body>
+<div th:replace="~{fragments/shell :: appShell('Log Audit', 0, ~{::mainSection})}">
+    <th:block th:fragment="mainSection">
+        <div th:replace="~{fragments/components :: pageHeader(
+            'Log Audit Sistem',
+            'Riwayat aktivitas autentikasi, perubahan data master, nilai, dan layanan AI.'
+        )}"></div>
+
+        <section class="card mb-4" aria-label="Filter log audit">
+            <form th:action="@{/audit}" method="get" class="form-grid-2">
+                <div class="field">
+                    <label for="audit-action">Jenis aksi</label>
+                    <select id="audit-action" name="action" class="select">
+                        <option value="">Semua aksi</option>
+                        <option th:each="entry : ${actionLabels.entrySet()}"
+                                th:value="${entry.key}"
+                                th:text="${entry.value}"
+                                th:selected="${filterAction == entry.key}">Aksi</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="audit-actor">Pelaku (nama pengguna)</label>
+                    <input id="audit-actor" name="actor" type="text" class="input" th:value="${filterActor}" placeholder="contoh: admin atau ifs25001">
+                </div>
+                <div class="field">
+                    <label for="audit-from">Dari tanggal</label>
+                    <input id="audit-from" name="fromDate" type="date" class="input" th:value="${filterFromDate}">
+                </div>
+                <div class="field">
+                    <label for="audit-to">Sampai tanggal</label>
+                    <input id="audit-to" name="toDate" type="date" class="input" th:value="${filterToDate}">
+                </div>
+                <div class="action-row">
+                    <button type="submit" class="btn btn-primary">Terapkan Filter</button>
+                    <a th:href="@{/audit}" class="btn btn-secondary">Atur Ulang</a>
+                </div>
+            </form>
+        </section>
+
+        <section class="card" aria-label="Tabel log audit">
+            <div class="action-row-between mb-4">
+                <h2>Catatan Aktivitas</h2>
+                <span class="field-hint tabular-nums" th:text="${'Total ' + auditPage.totalItems() + ' catatan'}">0 catatan</span>
+            </div>
+
+            <div th:if="${#lists.isEmpty(rows)}">
+                <div th:replace="~{fragments/components :: emptyState(
+                    'Tidak ada catatan audit',
+                    'Belum ada aktivitas yang cocok dengan kriteria filter saat ini.',
+                    '',
+                    ''
+                )}"></div>
+            </div>
+
+            <div th:unless="${#lists.isEmpty(rows)}" class="mobile-card-list">
+                <article th:each="r : ${rows}" class="card-soft mobile-card-row">
+                    <div class="mobile-card-head">
+                        <div>
+                            <strong th:text="${r.actionLabel()}">Aksi</strong>
+                            <div class="field-hint" th:text="${r.actorUsername() + ' (' + r.actorRole() + ')'}">Pelaku</div>
+                        </div>
+                        <span class="field-hint tabular-nums" th:text="${r.timestampText()}">Waktu</span>
+                    </div>
+                    <p class="field-hint" th:text="${r.detail()}">Detail</p>
+                </article>
+            </div>
+
+            <div th:unless="${#lists.isEmpty(rows)}" class="desktop-table-wrap">
+                <table class="data-table">
+                    <thead>
+                    <tr>
+                        <th scope="col">Waktu</th>
+                        <th scope="col">Aksi</th>
+                        <th scope="col">Pelaku</th>
+                        <th scope="col">Entitas</th>
+                        <th scope="col">Detail</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="r : ${rows}">
+                        <td class="tabular-nums" th:text="${r.timestampText()}">Waktu</td>
+                        <td th:text="${r.actionLabel()}">Aksi</td>
+                        <td>
+                            <strong th:text="${r.actorUsername()}">Pelaku</strong>
+                            <div class="field-hint" th:text="${r.actorRole()}">Peran</div>
+                        </td>
+                        <td th:text="${r.entityType() + (r.entityId() != null ? ' #' + r.entityId() : '')}">Entitas</td>
+                        <td th:text="${r.detail()}">Detail</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div th:if="${auditPage.totalPages() > 1}" class="action-row-between mt-4">
+                <span class="field-hint tabular-nums" th:text="${'Halaman ' + auditPage.page() + ' dari ' + auditPage.totalPages()}">Halaman</span>
+                <div class="action-row">
+                    <a th:if="${auditPage.page() > 1}"
+                       th:href="@{/audit(action=${filterAction}, actor=${filterActor}, fromDate=${filterFromDate}, toDate=${filterToDate}, page=${auditPage.page() - 1})}"
+                       class="btn btn-secondary">Sebelumnya</a>
+                    <a th:if="${auditPage.page() < auditPage.totalPages()}"
+                       th:href="@{/audit(action=${filterAction}, actor=${filterActor}, fromDate=${filterFromDate}, toDate=${filterToDate}, page=${auditPage.page() + 1})}"
+                       class="btn btn-secondary">Berikutnya</a>
+                </div>
+            </div>
+        </section>
+    </th:block>
+</div>
+</body>
+</html>

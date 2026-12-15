@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="id" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/shell :: head('Hasil Studi & Transkrip', 'Ringkasan IPK, predikat kelulusan, grafik IP per semester, dan ekspor transkrip CSV.')}"></head>
+<body>
+<div th:replace="~{fragments/shell :: appShell('Hasil Studi', 0, ~{::mainSection})}">
+    <th:block th:fragment="mainSection">
+        <div class="page-header">
+            <div>
+                <h1>Hasil Studi &amp; Transkrip</h1>
+                <p class="page-subtitle">Ringkasan Indeks Prestasi Kumulatif (IPK), capaian SKS, dan riwayat per semester.</p>
+            </div>
+            <a th:if="${canExport}"
+               th:href="@{/transkrip/export.csv(nim=${selectedNim})}"
+               class="btn btn-primary">
+                <th:block th:replace="~{fragments/icons :: icon('download')}"></th:block>
+                <span>Ekspor CSV</span>
+            </a>
+        </div>
+
+        <section th:if="${!#lists.isEmpty(studentOptions) and currentUser.role().name() != 'MAHASISWA'}" class="card mb-4" aria-label="Pilih mahasiswa">
+            <form th:action="@{/transkrip}" method="get" class="action-row" data-auto-submit="true">
+                <label for="select-mhs-trx">Mahasiswa:</label>
+                <select id="select-mhs-trx" name="nim" class="select select-compact">
+                    <option th:each="opt : ${studentOptions}"
+                            th:value="${opt.nim()}"
+                            th:text="${opt.nim() + ' - ' + opt.displayName()}"
+                            th:selected="${selectedNim == opt.nim()}">Mahasiswa</option>
+                </select>
+            </form>
+        </section>
+
+        <div th:if="${transcript == null}" class="card">
+            <div th:replace="~{fragments/components :: emptyState(
+                'Belum ada data transkrip',
+                'Belum ada mahasiswa yang memiliki riwayat studi untuk ditampilkan.',
+                '',
+                ''
+            )}"></div>
+        </div>
+
+        <th:block th:if="${transcript != null}">
+            <section class="dashboard-top-grid mb-4" aria-label="Ringkasan IPK dan grafik IP">
+                <article class="card">
+                    <div class="action-row-between">
+                        <div>
+                            <h2 th:text="${transcript.studentUser().displayName()}">Mahasiswa</h2>
+                            <p class="field-hint tabular-nums" th:text="${transcript.student().nim() + ' · ' + transcript.student().studyProgram().label()}">NIM</p>
+                        </div>
+                        <span th:replace="~{fragments/components :: statusBadge('ok', ${transcript.predicate()})}"></span>
+                    </div>
+
+                    <div class="kpi-grid mt-4">
+                        <div class="card-soft metric-card kpi-card-primary">
+                            <span class="metric-label">IPK Kumulatif</span>
+                            <strong class="metric-value tabular-nums" th:text="${fmt.decimal2(transcript.ipk())}">0,00</strong>
+                        </div>
+                        <div class="card-soft metric-card kpi-card-info">
+                            <span class="metric-label">SKS Lulus</span>
+                            <strong class="metric-value tabular-nums" th:text="${transcript.passedCredits()}">0</strong>
+                        </div>
+                        <div class="card-soft metric-card kpi-card-warn">
+                            <span class="metric-label">SKS Aktif</span>
+                            <strong class="metric-value tabular-nums" th:text="${transcript.activeCredits()}">0</strong>
+                        </div>
+                        <div class="card-soft metric-card kpi-card-primary">
+                            <span class="metric-label">Total Mata Kuliah</span>
+                            <strong class="metric-value tabular-nums" th:text="${transcript.totalCourses()}">0</strong>
+                        </div>
+                    </div>
+                </article>
+
+                <article class="card">
+                    <h2>Grafik IP per Semester</h2>
+                    <p class="field-hint mt-1">Skala 0,00 sampai 4,00 berdasarkan mata kuliah yang sudah dinilai.</p>
+                    <div th:if="${#lists.isEmpty(ipBars)}" class="mt-3">
+                        <p class="field-hint">Belum ada mata kuliah yang dinilai untuk membentuk grafik IP.</p>
+                    </div>
+                    <div th:unless="${#lists.isEmpty(ipBars)}" class="chart-wrap mt-3">
+                        <svg class="usage-chart-svg" viewBox="0 0 440 170" width="440" height="170" role="img" aria-label="Grafik batang IP per semester">
+                            <line class="chart-gridline" x1="24" y1="36" x2="424" y2="36"/>
+                            <line class="chart-gridline" x1="24" y1="88" x2="424" y2="88"/>
+                            <line class="chart-axis" x1="24" y1="140" x2="424" y2="140"/>
+                            <g th:each="b : ${ipBars}">
+                                <rect class="chart-bar" th:attr="x=${b.x()}, y=${b.y()}, width=${b.width()}, height=${b.height()}" rx="6"/>
+                                <text class="chart-value tabular-nums" th:attr="x=${b.x() + b.width() / 2}, y=${b.y() - 6}" text-anchor="middle" th:text="${b.valueText()}">3,50</text>
+                                <text class="chart-label" th:attr="x=${b.x() + b.width() / 2}, y=158" text-anchor="middle" th:text="${b.label()}">Sem 1</text>
+                            </g>
+                        </svg>
+                    </div>
+                </article>
+            </section>
+
+            <div class="form-stack">
+                <section th:each="sem : ${transcript.semesters()}" class="card" th:aria-labelledby="${'trx-sem-' + sem.semester()}">
+                    <div class="action-row-between mb-3">
+                        <h2 th:id="${'trx-sem-' + sem.semester()}" th:text="${'Semester ' + sem.semester()}">Semester 1</h2>
+                        <span class="status-chip status-info tabular-nums"
+                              th:text="${'IP Semester: ' + fmt.decimal2(sem.ip())}">IP: 3,50</span>
+                    </div>
+
+                    <div class="desktop-table-wrap">
+                        <table class="data-table">
+                            <thead>
+                            <tr>
+                                <th scope="col">Kode</th>
+                                <th scope="col">Mata Kuliah</th>
+                                <th scope="col">SKS</th>
+                                <th scope="col">Tugas</th>
+                                <th scope="col">UTS</th>
+                                <th scope="col">UAS</th>
+                                <th scope="col">Akhir</th>
+                                <th scope="col">Huruf</th>
+                                <th scope="col">Bobot</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <tr th:each="row : ${sem.rows()}">
+                                <td class="tabular-nums"><strong th:text="${row.course().code()}">IF101</strong></td>
+                                <td th:text="${row.course().name()}">Nama</td>
+                                <td class="tabular-nums" th:text="${row.course().credits()}">3</td>
+                                <td class="tabular-nums" th:text="${row.enrollment().graded() ? fmt.decimal1(row.enrollment().assignmentScore()) : '-'}">-</td>
+                                <td class="tabular-nums" th:text="${row.enrollment().graded() ? fmt.decimal1(row.enrollment().midtermScore()) : '-'}">-</td>
+                                <td class="tabular-nums" th:text="${row.enrollment().graded() ? fmt.decimal1(row.enrollment().finalExamScore()) : '-'}">-</td>
+                                <td class="tabular-nums" th:text="${row.enrollment().graded() ? fmt.decimal2(row.finalScore()) : '-'}">-</td>
+                                <td>
+                                    <th:block th:if="${row.grade() != null}">
+                                        <span th:replace="~{fragments/components :: statusBadge(${row.grade().weight() > 0 ? 'ok' : 'danger'}, ${row.grade().letter()})}"></span>
+                                    </th:block>
+                                    <span th:if="${row.grade() == null}" class="field-hint">Aktif</span>
+                                </td>
+                                <td class="tabular-nums" th:text="${row.grade() != null ? fmt.decimal1(row.grade().weight()) : '-'}">-</td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="mobile-card-list">
+                        <article th:each="row : ${sem.rows()}" class="card-soft mobile-card-row">
+                            <div class="mobile-card-head">
+                                <div>
+                                    <strong th:text="${row.course().code() + ' - ' + row.course().name()}">IF101</strong>
+                                    <div class="field-hint tabular-nums" th:text="${row.course().credits() + ' SKS'}">3 SKS</div>
+                                </div>
+                                <th:block th:if="${row.grade() != null}">
+                                    <span th:replace="~{fragments/components :: statusBadge(${row.grade().weight() > 0 ? 'ok' : 'danger'}, ${row.grade().letter() + ' (' + fmt.decimal2(row.finalScore()) + ')'})}"></span>
+                                </th:block>
+                                <span th:if="${row.grade() == null}" class="field-hint">Sedang diambil</span>
+                            </div>
+                        </article>
+                    </div>
+                </section>
+            </div>
+        </th:block>
+    </th:block>
+</div>
+</body>
+</html>

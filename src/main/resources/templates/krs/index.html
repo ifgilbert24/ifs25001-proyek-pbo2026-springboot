@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="id" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/shell :: head('Ambil KRS', 'Pilih atau batalkan mata kuliah pada Kartu Rencana Studi mahasiswa hingga batas 24 SKS.')}"></head>
+<body>
+<div th:replace="~{fragments/shell :: appShell('Ambil KRS', 0, ~{::mainSection})}">
+    <th:block th:fragment="mainSection">
+        <div th:replace="~{fragments/components :: toast('ok', ${toastSuccess})}"></div>
+        <div th:replace="~{fragments/components :: toast('danger', ${toastError})}"></div>
+
+        <div th:replace="~{fragments/components :: pageHeader(
+            'Kartu Rencana Studi (KRS)',
+            'Pilih mata kuliah aktif Anda. Mata kuliah yang sudah dinilai tidak dapat dibatalkan.'
+        )}"></div>
+
+        <section class="card mb-4" aria-label="Kuota SKS aktif">
+            <div class="action-row-between">
+                <div>
+                    <h2>Kuota SKS Aktif</h2>
+                    <p class="field-hint mt-1">Hanya mata kuliah yang belum dinilai dihitung ke kuota aktif semester berjalan.</p>
+                </div>
+                <strong class="metric-value tabular-nums" th:text="${catalog.activeCredits() + ' / ' + catalog.maxCredits() + ' SKS'}">0 / 24 SKS</strong>
+            </div>
+            <progress class="sp-progress mt-3" th:value="${catalog.activeCredits()}" th:max="${catalog.maxCredits()}"></progress>
+        </section>
+
+        <div th:if="${catalog.bySemester().isEmpty()}" class="card">
+            <div th:replace="~{fragments/components :: emptyState(
+                'Belum ada mata kuliah dibuka',
+                'Hubungi administrator akademik untuk menambahkan daftar mata kuliah.',
+                '',
+                ''
+            )}"></div>
+        </div>
+
+        <div class="form-stack">
+            <section th:each="sem : ${catalog.bySemester().entrySet()}" class="card" th:aria-labelledby="${'sem-heading-' + sem.key}">
+                <h2 th:id="${'sem-heading-' + sem.key}" th:text="${'Semester ' + sem.key}">Semester 1</h2>
+
+                <div class="mobile-card-list mt-3">
+                    <article th:each="item : ${sem.value}" class="card-soft mobile-card-row">
+                        <div class="mobile-card-head">
+                            <div>
+                                <strong th:text="${item.course().code() + ' - ' + item.course().name()}">IF101</strong>
+                                <div class="field-hint" th:text="${item.course().credits() + ' SKS · ' + item.lecturerName()}">3 SKS</div>
+                                <div th:each="sch : ${item.schedules()}" class="field-hint"
+                                     th:text="${fmt.dayLabel(sch.dayOfWeek()) + ' ' + sch.startTime() + '-' + sch.endTime() + ' (' + sch.room() + ')'}">Jadwal</div>
+                            </div>
+                            <th:block th:if="${item.graded()}">
+                                <span th:replace="~{fragments/components :: statusBadge('ok', 'Sudah Dinilai')}"></span>
+                            </th:block>
+                            <th:block th:if="${item.enrolled() and !item.graded()}">
+                                <span th:replace="~{fragments/components :: statusBadge('info', 'Diambil')}"></span>
+                            </th:block>
+                        </div>
+                        <div class="action-row">
+                            <form th:if="${!item.enrolled()}" th:action="@{/krs/{id}/ambil(id=${item.course().id()})}" method="post">
+                                <button type="submit" class="btn btn-primary btn-sm" data-busy-text="Mengambil...">Ambil</button>
+                            </form>
+                            <form th:if="${item.enrolled() and !item.graded()}" th:action="@{/krs/{id}/batal(id=${item.course().id()})}" method="post">
+                                <button type="submit" class="btn btn-danger-outline btn-sm" data-busy-text="Membatalkan...">Batalkan</button>
+                            </form>
+                            <span th:if="${item.graded()}" class="field-hint">Terkunci (sudah dinilai)</span>
+                        </div>
+                    </article>
+                </div>
+
+                <div class="desktop-table-wrap mt-3">
+                    <table class="data-table">
+                        <thead>
+                        <tr>
+                            <th scope="col">Kode</th>
+                            <th scope="col">Mata Kuliah</th>
+                            <th scope="col">SKS</th>
+                            <th scope="col">Dosen</th>
+                            <th scope="col">Jadwal</th>
+                            <th scope="col">Aksi</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="item : ${sem.value}">
+                            <td class="tabular-nums"><strong th:text="${item.course().code()}">IF101</strong></td>
+                            <td th:text="${item.course().name()}">Algoritma</td>
+                            <td class="tabular-nums" th:text="${item.course().credits()}">3</td>
+                            <td th:text="${item.lecturerName()}">Dosen</td>
+                            <td>
+                                <span th:if="${#lists.isEmpty(item.schedules())}" class="field-hint">Belum terjadwal</span>
+                                <div th:each="sch : ${item.schedules()}" class="field-hint"
+                                     th:text="${fmt.dayLabel(sch.dayOfWeek()) + ' ' + sch.startTime() + '-' + sch.endTime() + ' (' + sch.room() + ')'}">Jadwal</div>
+                            </td>
+                            <td>
+                                <form th:if="${!item.enrolled()}" th:action="@{/krs/{id}/ambil(id=${item.course().id()})}" method="post">
+                                    <button type="submit" class="btn btn-primary btn-sm" data-busy-text="Mengambil...">Ambil</button>
+                                </form>
+                                <form th:if="${item.enrolled() and !item.graded()}" th:action="@{/krs/{id}/batal(id=${item.course().id()})}" method="post">
+                                    <button type="submit" class="btn btn-danger-outline btn-sm" data-busy-text="Membatalkan...">Batalkan</button>
+                                </form>
+                                <span th:if="${item.graded()}" th:replace="~{fragments/components :: statusBadge('ok', 'Terkunci (Dinilai)')}"></span>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+    </th:block>
+</div>
+</body>
+</html>

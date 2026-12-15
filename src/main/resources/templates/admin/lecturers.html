@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="id" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/shell :: head('Data Dosen', 'Kelola data induk dosen, NIDN, dan bidang keahlian pada SATI.')}"></head>
+<body>
+<div th:replace="~{fragments/shell :: appShell('Data Dosen', 0, ~{::mainSection})}">
+    <th:block th:fragment="mainSection">
+        <div th:replace="~{fragments/components :: toast('ok', ${toastSuccess})}"></div>
+        <div th:replace="~{fragments/components :: toast('danger', ${toastError})}"></div>
+
+        <div th:if="${issuedPassword != null}" class="banner banner-info mb-4" role="status">
+            <th:block th:replace="~{fragments/icons :: icon('info')}"></th:block>
+            <div>
+                <strong>Kata sandi sementara (hanya tampil sekali) untuk <span th:text="${issuedUsername}">akun</span>:</strong>
+                <div class="mono-code mt-1" th:text="${issuedPassword}">temp</div>
+                <span class="field-hint">Dosen wajib mengganti kata sandi ini saat masuk pertama kali.</span>
+            </div>
+        </div>
+
+        <div class="page-header">
+            <div>
+                <h1>Data Dosen</h1>
+                <p class="page-subtitle">Daftar dosen pengampu mata kuliah dan pembimbing akademik.</p>
+            </div>
+            <button type="button" class="btn btn-accent" data-dialog-open="dialog-tambah-dosen">
+                <th:block th:replace="~{fragments/icons :: icon('plus')}"></th:block>
+                <span>Tambah Dosen</span>
+            </button>
+        </div>
+
+        <section class="card mb-4" aria-label="Pencarian dosen">
+            <form th:action="@{/dosen}" method="get" class="action-row">
+                <label for="search-dsn" class="sr-only">Cari dosen</label>
+                <input id="search-dsn" name="q" type="search" class="input" th:value="${query}" placeholder="Cari NIDN, nama, atau bidang keahlian..." data-client-search="true">
+                <button type="submit" class="btn btn-primary">Cari</button>
+                <a th:if="${query != null and !query.isEmpty()}" th:href="@{/dosen}" class="btn btn-secondary">Reset</a>
+            </form>
+        </section>
+
+        <section class="card" aria-label="Daftar dosen">
+            <div th:if="${#lists.isEmpty(rows)}">
+                <div th:replace="~{fragments/components :: emptyState(
+                    'Belum ada data dosen',
+                    'Tambahkan dosen baru atau ubah kata kunci pencarian.',
+                    '',
+                    ''
+                )}"></div>
+            </div>
+
+            <div th:unless="${#lists.isEmpty(rows)}" class="mobile-card-list">
+                <article th:each="r : ${rows}" class="card-soft mobile-card-row"
+                         data-filter-item="true"
+                         th:attr="data-filter-text=${r.lecturer().nidn() + ' ' + r.user().displayName() + ' ' + r.lecturer().expertise()}">
+                    <div class="mobile-card-head">
+                        <div>
+                            <strong th:text="${r.user().displayName()}">Nama</strong>
+                            <div class="field-hint tabular-nums" th:text="${'NIDN ' + r.lecturer().nidn() + ' · ' + r.lecturer().expertise()}">NIDN</div>
+                        </div>
+                        <span th:replace="~{fragments/components :: statusBadge('info', ${r.courseCount() + ' MK'})}"></span>
+                    </div>
+                    <div class="action-row">
+                        <button type="button" class="btn btn-secondary btn-sm" th:attr="data-dialog-open=${'dialog-edit-dsn-' + r.lecturer().userId()}">Ubah</button>
+                        <button type="button" class="btn btn-danger-outline btn-sm" th:attr="data-dialog-open=${'dialog-hapus-dsn-' + r.lecturer().userId()}">Hapus</button>
+                    </div>
+                </article>
+            </div>
+
+            <div th:unless="${#lists.isEmpty(rows)}" class="desktop-table-wrap">
+                <table class="data-table">
+                    <thead>
+                    <tr>
+                        <th scope="col">NIDN</th>
+                        <th scope="col">Nama</th>
+                        <th scope="col">Bidang Keahlian</th>
+                        <th scope="col">Email</th>
+                        <th scope="col">Mata Kuliah</th>
+                        <th scope="col">Aksi</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="r : ${rows}"
+                        data-filter-item="true"
+                        th:attr="data-filter-text=${r.lecturer().nidn() + ' ' + r.user().displayName() + ' ' + r.lecturer().expertise()}">
+                        <td class="tabular-nums"><strong th:text="${r.lecturer().nidn()}">0401018801</strong></td>
+                        <td th:text="${r.user().displayName()}">Nama</td>
+                        <td th:text="${r.lecturer().expertise()}">Bidang</td>
+                        <td th:text="${r.user().email() != null ? r.user().email() : '-'}">email</td>
+                        <td class="tabular-nums" th:text="${r.courseCount()}">0</td>
+                        <td>
+                            <div class="action-row">
+                                <button type="button" class="btn btn-secondary btn-sm" th:attr="data-dialog-open=${'dialog-edit-dsn-' + r.lecturer().userId()}">Ubah</button>
+                                <button type="button" class="btn btn-danger-outline btn-sm" th:attr="data-dialog-open=${'dialog-hapus-dsn-' + r.lecturer().userId()}">Hapus</button>
+                            </div>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <th:block th:each="r : ${rows}">
+            <dialog th:id="${'dialog-edit-dsn-' + r.lecturer().userId()}" class="sp-dialog" th:attr="aria-labelledby=${'edit-dsn-title-' + r.lecturer().userId()}">
+                <div class="dialog-head">
+                    <h2 th:id="${'edit-dsn-title-' + r.lecturer().userId()}">Ubah Data Dosen</h2>
+                    <button type="button" class="btn btn-ghost" data-dialog-close="true" aria-label="Tutup dialog">
+                        <th:block th:replace="~{fragments/icons :: icon('close')}"></th:block>
+                    </button>
+                </div>
+                <form th:action="@{/dosen/{id}/ubah(id=${r.lecturer().userId()})}" method="post" class="form-stack">
+                    <div class="field">
+                        <label th:for="${'edit-nidn-' + r.lecturer().userId()}">NIDN</label>
+                        <input th:id="${'edit-nidn-' + r.lecturer().userId()}" name="nidn" type="text" class="input" th:value="${r.lecturer().nidn()}" required>
+                    </div>
+                    <div class="field">
+                        <label th:for="${'edit-dsn-name-' + r.lecturer().userId()}">Nama lengkap</label>
+                        <input th:id="${'edit-dsn-name-' + r.lecturer().userId()}" name="displayName" type="text" class="input" th:value="${r.user().displayName()}" required>
+                    </div>
+                    <div class="field">
+                        <label th:for="${'edit-dsn-exp-' + r.lecturer().userId()}">Bidang keahlian</label>
+                        <input th:id="${'edit-dsn-exp-' + r.lecturer().userId()}" name="expertise" type="text" class="input" th:value="${r.lecturer().expertise()}" required>
+                    </div>
+                    <div class="field">
+                        <label th:for="${'edit-dsn-email-' + r.lecturer().userId()}">Email</label>
+                        <input th:id="${'edit-dsn-email-' + r.lecturer().userId()}" name="email" type="email" class="input" th:value="${r.user().email()}">
+                    </div>
+                    <div class="dialog-actions">
+                        <button type="button" class="btn btn-secondary" data-dialog-close="true">Batal</button>
+                        <button type="submit" class="btn btn-primary" data-busy-text="Menyimpan...">Simpan Perubahan</button>
+                    </div>
+                </form>
+            </dialog>
+
+            <dialog th:id="${'dialog-hapus-dsn-' + r.lecturer().userId()}" class="sp-dialog" th:attr="aria-labelledby=${'hapus-dsn-title-' + r.lecturer().userId()}">
+                <div class="dialog-head">
+                    <h2 th:id="${'hapus-dsn-title-' + r.lecturer().userId()}">Hapus Dosen?</h2>
+                    <button type="button" class="btn btn-ghost" data-dialog-close="true" aria-label="Tutup dialog">
+                        <th:block th:replace="~{fragments/icons :: icon('close')}"></th:block>
+                    </button>
+                </div>
+                <p class="field-hint">
+                    Dosen <strong th:text="${r.user().displayName()}">Nama</strong> (<span th:text="${r.lecturer().nidn()}">NIDN</span>) hanya bisa dihapus bila tidak lagi mengampu mata kuliah.
+                </p>
+                <form th:action="@{/dosen/{id}/hapus(id=${r.lecturer().userId()})}" method="post" class="dialog-actions mt-4">
+                    <button type="button" class="btn btn-secondary" data-dialog-close="true">Batal</button>
+                    <button type="submit" class="btn btn-danger-outline" data-busy-text="Menghapus...">Ya, Hapus</button>
+                </form>
+            </dialog>
+        </th:block>
+
+        <dialog id="dialog-tambah-dosen" class="sp-dialog" aria-labelledby="tambah-dsn-title" th:attr="data-auto-open=${formOpen != null and formOpen}">
+            <div class="dialog-head">
+                <h2 id="tambah-dsn-title">Tambah Dosen</h2>
+                <button type="button" class="btn btn-ghost" data-dialog-close="true" aria-label="Tutup dialog">
+                    <th:block th:replace="~{fragments/icons :: icon('close')}"></th:block>
+                </button>
+            </div>
+            <form th:action="@{/dosen}" method="post" class="form-stack">
+                <p class="field-hint">NIDN dipakai sebagai nama pengguna, dan kata sandi awal acak dibuat otomatis.</p>
+                <div class="field">
+                    <label for="add-dsn-nidn">NIDN</label>
+                    <input id="add-dsn-nidn" name="nidn" type="text" class="input" placeholder="contoh: 0401018802" required>
+                </div>
+                <div class="field">
+                    <label for="add-dsn-name">Nama lengkap</label>
+                    <input id="add-dsn-name" name="displayName" type="text" class="input" required>
+                </div>
+                <div class="field">
+                    <label for="add-dsn-exp">Bidang keahlian</label>
+                    <input id="add-dsn-exp" name="expertise" type="text" class="input" required>
+                </div>
+                <div class="field">
+                    <label for="add-dsn-email">Email (opsional)</label>
+                    <input id="add-dsn-email" name="email" type="email" class="input">
+                </div>
+                <div class="dialog-actions">
+                    <button type="button" class="btn btn-secondary" data-dialog-close="true">Batal</button>
+                    <button type="submit" class="btn btn-primary" data-busy-text="Menyimpan...">Simpan Dosen</button>
+                </div>
+            </form>
+        </dialog>
+    </th:block>
+</div>
+</body>
+</html>

@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="id" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/shell :: head('Data Mata Kuliah', 'Kelola daftar mata kuliah, SKS, semester, dan dosen pengampu pada SATI.')}"></head>
+<body>
+<div th:replace="~{fragments/shell :: appShell('Data Mata Kuliah', 0, ~{::mainSection})}">
+    <th:block th:fragment="mainSection">
+        <div th:replace="~{fragments/components :: toast('ok', ${toastSuccess})}"></div>
+        <div th:replace="~{fragments/components :: toast('danger', ${toastError})}"></div>
+
+        <div class="page-header">
+            <div>
+                <h1>Data Mata Kuliah</h1>
+                <p class="page-subtitle">Kelola kurikulum mata kuliah, bobot SKS, semester, dan dosen pengampu.</p>
+            </div>
+            <button type="button" class="btn btn-accent" data-dialog-open="dialog-tambah-matkul">
+                <th:block th:replace="~{fragments/icons :: icon('plus')}"></th:block>
+                <span>Tambah Mata Kuliah</span>
+            </button>
+        </div>
+
+        <section class="card mb-4" aria-label="Pencarian mata kuliah">
+            <form th:action="@{/matkul}" method="get" class="action-row">
+                <label for="search-mk" class="sr-only">Cari mata kuliah</label>
+                <input id="search-mk" name="q" type="search" class="input" th:value="${query}" placeholder="Cari kode, nama mata kuliah, atau dosen..." data-client-search="true">
+                <button type="submit" class="btn btn-primary">Cari</button>
+                <a th:if="${query != null and !query.isEmpty()}" th:href="@{/matkul}" class="btn btn-secondary">Reset</a>
+            </form>
+        </section>
+
+        <section class="card" aria-label="Daftar mata kuliah">
+            <div th:if="${#lists.isEmpty(rows)}">
+                <div th:replace="~{fragments/components :: emptyState(
+                    'Belum ada mata kuliah',
+                    'Tambahkan mata kuliah pertama untuk membuka jadwal dan KRS.',
+                    '',
+                    ''
+                )}"></div>
+            </div>
+
+            <div th:unless="${#lists.isEmpty(rows)}" class="mobile-card-list">
+                <article th:each="r : ${rows}" class="card-soft mobile-card-row"
+                         data-filter-item="true"
+                         th:attr="data-filter-text=${r.course().code() + ' ' + r.course().name() + ' ' + r.lecturerName()}">
+                    <div class="mobile-card-head">
+                        <div>
+                            <strong th:text="${r.course().code() + ' - ' + r.course().name()}">IF101</strong>
+                            <div class="field-hint" th:text="${'Sem ' + r.course().semester() + ' · ' + r.course().credits() + ' SKS · ' + r.lecturerName()}">Detail</div>
+                        </div>
+                        <span th:replace="~{fragments/components :: statusBadge('info', ${r.participantCount() + ' peserta'})}"></span>
+                    </div>
+                    <div class="action-row">
+                        <button type="button" class="btn btn-secondary btn-sm" th:attr="data-dialog-open=${'dialog-edit-mk-' + r.course().id()}">Ubah</button>
+                        <button type="button" class="btn btn-danger-outline btn-sm" th:attr="data-dialog-open=${'dialog-hapus-mk-' + r.course().id()}">Hapus</button>
+                    </div>
+                </article>
+            </div>
+
+            <div th:unless="${#lists.isEmpty(rows)}" class="desktop-table-wrap">
+                <table class="data-table">
+                    <thead>
+                    <tr>
+                        <th scope="col">Kode</th>
+                        <th scope="col">Nama Mata Kuliah</th>
+                        <th scope="col">SKS</th>
+                        <th scope="col">Semester</th>
+                        <th scope="col">Dosen Pengampu</th>
+                        <th scope="col">Peserta</th>
+                        <th scope="col">Aksi</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="r : ${rows}"
+                        data-filter-item="true"
+                        th:attr="data-filter-text=${r.course().code() + ' ' + r.course().name() + ' ' + r.lecturerName()}">
+                        <td class="tabular-nums"><strong th:text="${r.course().code()}">IF101</strong></td>
+                        <td th:text="${r.course().name()}">Nama MK</td>
+                        <td class="tabular-nums" th:text="${r.course().credits()}">3</td>
+                        <td class="tabular-nums" th:text="${r.course().semester()}">1</td>
+                        <td th:text="${r.lecturerName()}">Dosen</td>
+                        <td class="tabular-nums" th:text="${r.participantCount()}">0</td>
+                        <td>
+                            <div class="action-row">
+                                <button type="button" class="btn btn-secondary btn-sm" th:attr="data-dialog-open=${'dialog-edit-mk-' + r.course().id()}">Ubah</button>
+                                <button type="button" class="btn btn-danger-outline btn-sm" th:attr="data-dialog-open=${'dialog-hapus-mk-' + r.course().id()}">Hapus</button>
+                            </div>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <th:block th:each="r : ${rows}">
+            <dialog th:id="${'dialog-edit-mk-' + r.course().id()}" class="sp-dialog" th:attr="aria-labelledby=${'edit-mk-title-' + r.course().id()}">
+                <div class="dialog-head">
+                    <h2 th:id="${'edit-mk-title-' + r.course().id()}">Ubah Mata Kuliah</h2>
+                    <button type="button" class="btn btn-ghost" data-dialog-close="true" aria-label="Tutup dialog">
+                        <th:block th:replace="~{fragments/icons :: icon('close')}"></th:block>
+                    </button>
+                </div>
+                <form th:action="@{/matkul/{id}/ubah(id=${r.course().id()})}" method="post" class="form-stack">
+                    <div class="form-grid-2">
+                        <div class="field">
+                            <label th:for="${'edit-mk-code-' + r.course().id()}">Kode MK</label>
+                            <input th:id="${'edit-mk-code-' + r.course().id()}" name="code" type="text" class="input" th:value="${r.course().code()}" required>
+                        </div>
+                        <div class="field">
+                            <label th:for="${'edit-mk-credits-' + r.course().id()}">SKS (1-6)</label>
+                            <input th:id="${'edit-mk-credits-' + r.course().id()}" name="credits" type="number" class="input" th:value="${r.course().credits()}" min="1" max="6" required>
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label th:for="${'edit-mk-name-' + r.course().id()}">Nama mata kuliah</label>
+                        <input th:id="${'edit-mk-name-' + r.course().id()}" name="name" type="text" class="input" th:value="${r.course().name()}" required>
+                    </div>
+                    <div class="form-grid-2">
+                        <div class="field">
+                            <label th:for="${'edit-mk-sem-' + r.course().id()}">Semester (1-14)</label>
+                            <input th:id="${'edit-mk-sem-' + r.course().id()}" name="semester" type="number" class="input" th:value="${r.course().semester()}" min="1" max="14" required>
+                        </div>
+                        <div class="field">
+                            <label th:for="${'edit-mk-dsn-' + r.course().id()}">Dosen pengampu</label>
+                            <select th:id="${'edit-mk-dsn-' + r.course().id()}" name="lecturerUserId" class="select" required>
+                                <option th:each="l : ${lecturers}" th:value="${l.user().id()}" th:text="${l.user().displayName()}" th:selected="${r.course().lecturerUserId().equals(l.user().id())}">Dosen</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="dialog-actions">
+                        <button type="button" class="btn btn-secondary" data-dialog-close="true">Batal</button>
+                        <button type="submit" class="btn btn-primary" data-busy-text="Menyimpan...">Simpan Perubahan</button>
+                    </div>
+                </form>
+            </dialog>
+
+            <dialog th:id="${'dialog-hapus-mk-' + r.course().id()}" class="sp-dialog" th:attr="aria-labelledby=${'hapus-mk-title-' + r.course().id()}">
+                <div class="dialog-head">
+                    <h2 th:id="${'hapus-mk-title-' + r.course().id()}">Hapus Mata Kuliah?</h2>
+                    <button type="button" class="btn btn-ghost" data-dialog-close="true" aria-label="Tutup dialog">
+                        <th:block th:replace="~{fragments/icons :: icon('close')}"></th:block>
+                    </button>
+                </div>
+                <p class="field-hint">
+                    Menghapus <strong th:text="${r.course().code() + ' - ' + r.course().name()}">MK</strong> akan menghapus jadwal, materi, tugas, pengumpulan, serta <strong th:text="${r.participantCount()}">0</strong> data KRS/nilai mahasiswa terkait.
+                </p>
+                <form th:action="@{/matkul/{id}/hapus(id=${r.course().id()})}" method="post" class="dialog-actions mt-4">
+                    <button type="button" class="btn btn-secondary" data-dialog-close="true">Batal</button>
+                    <button type="submit" class="btn btn-danger-outline" data-busy-text="Menghapus...">Ya, Hapus</button>
+                </form>
+            </dialog>
+        </th:block>
+
+        <dialog id="dialog-tambah-matkul" class="sp-dialog" aria-labelledby="tambah-mk-title" th:attr="data-auto-open=${formOpen != null and formOpen}">
+            <div class="dialog-head">
+                <h2 id="tambah-mk-title">Tambah Mata Kuliah</h2>
+                <button type="button" class="btn btn-ghost" data-dialog-close="true" aria-label="Tutup dialog">
+                    <th:block th:replace="~{fragments/icons :: icon('close')}"></th:block>
+                </button>
+            </div>
+            <form th:action="@{/matkul}" method="post" class="form-stack">
+                <div class="form-grid-2">
+                    <div class="field">
+                        <label for="add-mk-code">Kode MK</label>
+                        <input id="add-mk-code" name="code" type="text" class="input" placeholder="contoh: IF405" required>
+                    </div>
+                    <div class="field">
+                        <label for="add-mk-credits">SKS (1-6)</label>
+                        <input id="add-mk-credits" name="credits" type="number" class="input" value="3" min="1" max="6" required>
+                    </div>
+                </div>
+                <div class="field">
+                    <label for="add-mk-name">Nama mata kuliah</label>
+                    <input id="add-mk-name" name="name" type="text" class="input" required>
+                </div>
+                <div class="form-grid-2">
+                    <div class="field">
+                        <label for="add-mk-sem">Semester (1-14)</label>
+                        <input id="add-mk-sem" name="semester" type="number" class="input" value="1" min="1" max="14" required>
+                    </div>
+                    <div class="field">
+                        <label for="add-mk-dsn">Dosen pengampu</label>
+                        <select id="add-mk-dsn" name="lecturerUserId" class="select" required>
+                            <option th:each="l : ${lecturers}" th:value="${l.user().id()}" th:text="${l.user().displayName() + ' (' + l.lecturer().nidn() + ')'}">Dosen</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="dialog-actions">
+                    <button type="button" class="btn btn-secondary" data-dialog-close="true">Batal</button>
+                    <button type="submit" class="btn btn-primary" data-busy-text="Menyimpan...">Simpan Mata Kuliah</button>
+                </div>
+            </form>
+        </dialog>
+    </th:block>
+</div>
+</body>
+</html>

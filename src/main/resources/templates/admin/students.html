@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="id" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/shell :: head('Data Mahasiswa', 'Kelola data induk mahasiswa, NIM, program studi, dan angkatan pada SATI.')}"></head>
+<body>
+<div th:replace="~{fragments/shell :: appShell('Data Mahasiswa', 0, ~{::mainSection})}">
+    <th:block th:fragment="mainSection">
+        <div th:replace="~{fragments/components :: toast('ok', ${toastSuccess})}"></div>
+        <div th:replace="~{fragments/components :: toast('danger', ${toastError})}"></div>
+
+        <div th:if="${issuedPassword != null}" class="banner banner-info mb-4" role="status">
+            <th:block th:replace="~{fragments/icons :: icon('info')}"></th:block>
+            <div>
+                <strong>Kata sandi sementara (hanya tampil sekali) untuk <span th:text="${issuedUsername}">akun</span>:</strong>
+                <div class="mono-code mt-1" th:text="${issuedPassword}">temp</div>
+                <span class="field-hint">Mahasiswa wajib mengganti kata sandi ini saat masuk pertama kali.</span>
+            </div>
+        </div>
+
+        <div class="page-header">
+            <div>
+                <h1>Data Mahasiswa</h1>
+                <p class="page-subtitle">Daftar mahasiswa terdaftar beserta program studi dan angkatan.</p>
+            </div>
+            <button type="button" class="btn btn-accent" data-dialog-open="dialog-tambah-mahasiswa">
+                <th:block th:replace="~{fragments/icons :: icon('plus')}"></th:block>
+                <span>Tambah Mahasiswa</span>
+            </button>
+        </div>
+
+        <section class="card mb-4" aria-label="Pencarian mahasiswa">
+            <form th:action="@{/mahasiswa}" method="get" class="action-row">
+                <label for="search-mhs" class="sr-only">Cari mahasiswa</label>
+                <input id="search-mhs" name="q" type="search" class="input" th:value="${query}" placeholder="Cari NIM, nama, username, atau prodi..." data-client-search="true">
+                <button type="submit" class="btn btn-primary">Cari</button>
+                <a th:if="${query != null and !query.isEmpty()}" th:href="@{/mahasiswa}" class="btn btn-secondary">Reset</a>
+            </form>
+        </section>
+
+        <section class="card" aria-label="Daftar mahasiswa">
+            <div th:if="${#lists.isEmpty(rows)}">
+                <div th:replace="~{fragments/components :: emptyState(
+                    'Belum ada data mahasiswa',
+                    'Tambahkan mahasiswa baru atau ubah kata kunci pencarian.',
+                    '',
+                    ''
+                )}"></div>
+            </div>
+
+            <div th:unless="${#lists.isEmpty(rows)}" class="mobile-card-list">
+                <article th:each="r : ${rows}" class="card-soft mobile-card-row"
+                         data-filter-item="true"
+                         th:attr="data-filter-text=${r.student().nim() + ' ' + r.user().displayName() + ' ' + r.user().username() + ' ' + r.student().studyProgram().label()}">
+                    <div class="mobile-card-head">
+                        <div>
+                            <strong th:text="${r.user().displayName()}">Nama</strong>
+                            <div class="field-hint tabular-nums" th:text="${r.student().nim() + ' · ' + r.student().studyProgram().label() + ' ' + r.student().entryYear()}">NIM</div>
+                            <div th:if="${r.user().email() != null}" class="field-hint" th:text="${r.user().email()}">email</div>
+                        </div>
+                        <span th:replace="~{fragments/components :: statusBadge(${r.user().active()} ? 'ok' : 'danger', ${r.user().active()} ? 'Aktif' : 'Nonaktif')}"></span>
+                    </div>
+                    <div class="action-row">
+                        <button type="button" class="btn btn-secondary btn-sm" th:attr="data-dialog-open=${'dialog-edit-mhs-' + r.student().userId()}">Ubah</button>
+                        <button type="button" class="btn btn-danger-outline btn-sm" th:attr="data-dialog-open=${'dialog-hapus-mhs-' + r.student().userId()}">Hapus</button>
+                    </div>
+                </article>
+            </div>
+
+            <div th:unless="${#lists.isEmpty(rows)}" class="desktop-table-wrap">
+                <table class="data-table">
+                    <thead>
+                    <tr>
+                        <th scope="col">NIM</th>
+                        <th scope="col">Nama</th>
+                        <th scope="col">Program Studi</th>
+                        <th scope="col">Angkatan</th>
+                        <th scope="col">Email</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Aksi</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="r : ${rows}"
+                        data-filter-item="true"
+                        th:attr="data-filter-text=${r.student().nim() + ' ' + r.user().displayName() + ' ' + r.user().username() + ' ' + r.student().studyProgram().label()}">
+                        <td class="tabular-nums"><strong th:text="${r.student().nim()}">11S25001</strong></td>
+                        <td>
+                            <strong th:text="${r.user().displayName()}">Nama</strong>
+                            <div class="field-hint" th:text="${'@' + r.user().username()}">@user</div>
+                        </td>
+                        <td th:text="${r.student().studyProgram().label()}">Informatika</td>
+                        <td class="tabular-nums" th:text="${r.student().entryYear()}">2025</td>
+                        <td th:text="${r.user().email() != null ? r.user().email() : '-'}">email</td>
+                        <td>
+                            <span th:replace="~{fragments/components :: statusBadge(${r.user().active()} ? 'ok' : 'danger', ${r.user().active()} ? 'Aktif' : 'Nonaktif')}"></span>
+                        </td>
+                        <td>
+                            <div class="action-row">
+                                <button type="button" class="btn btn-secondary btn-sm" th:attr="data-dialog-open=${'dialog-edit-mhs-' + r.student().userId()}">Ubah</button>
+                                <button type="button" class="btn btn-danger-outline btn-sm" th:attr="data-dialog-open=${'dialog-hapus-mhs-' + r.student().userId()}">Hapus</button>
+                            </div>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <th:block th:each="r : ${rows}">
+            <dialog th:id="${'dialog-edit-mhs-' + r.student().userId()}" class="sp-dialog" th:attr="aria-labelledby=${'edit-mhs-title-' + r.student().userId()}">
+                <div class="dialog-head">
+                    <h2 th:id="${'edit-mhs-title-' + r.student().userId()}">Ubah Data Mahasiswa</h2>
+                    <button type="button" class="btn btn-ghost" data-dialog-close="true" aria-label="Tutup dialog">
+                        <th:block th:replace="~{fragments/icons :: icon('close')}"></th:block>
+                    </button>
+                </div>
+                <form th:action="@{/mahasiswa/{id}/ubah(id=${r.student().userId()})}" method="post" class="form-stack">
+                    <div class="field">
+                        <label th:for="${'edit-nim-' + r.student().userId()}">NIM</label>
+                        <input th:id="${'edit-nim-' + r.student().userId()}" name="nim" type="text" class="input" th:value="${r.student().nim()}" required>
+                    </div>
+                    <div class="field">
+                        <label th:for="${'edit-name-' + r.student().userId()}">Nama lengkap</label>
+                        <input th:id="${'edit-name-' + r.student().userId()}" name="displayName" type="text" class="input" th:value="${r.user().displayName()}" required>
+                    </div>
+                    <div class="form-grid-2">
+                        <div class="field">
+                            <label th:for="${'edit-prodi-' + r.student().userId()}">Program studi</label>
+                            <select th:id="${'edit-prodi-' + r.student().userId()}" name="prodi" class="select">
+                                <option th:each="p : ${studyPrograms}" th:value="${p.name()}" th:text="${p.label()}" th:selected="${r.student().studyProgram() == p}">Prodi</option>
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label th:for="${'edit-year-' + r.student().userId()}">Angkatan</label>
+                            <input th:id="${'edit-year-' + r.student().userId()}" name="entryYear" type="number" class="input" th:value="${r.student().entryYear()}" min="1990" max="2099" required>
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label th:for="${'edit-email-' + r.student().userId()}">Email</label>
+                        <input th:id="${'edit-email-' + r.student().userId()}" name="email" type="email" class="input" th:value="${r.user().email()}">
+                    </div>
+                    <div class="dialog-actions">
+                        <button type="button" class="btn btn-secondary" data-dialog-close="true">Batal</button>
+                        <button type="submit" class="btn btn-primary" data-busy-text="Menyimpan...">Simpan Perubahan</button>
+                    </div>
+                </form>
+            </dialog>
+
+            <dialog th:id="${'dialog-hapus-mhs-' + r.student().userId()}" class="sp-dialog" th:attr="aria-labelledby=${'hapus-mhs-title-' + r.student().userId()}">
+                <div class="dialog-head">
+                    <h2 th:id="${'hapus-mhs-title-' + r.student().userId()}">Hapus Mahasiswa?</h2>
+                    <button type="button" class="btn btn-ghost" data-dialog-close="true" aria-label="Tutup dialog">
+                        <th:block th:replace="~{fragments/icons :: icon('close')}"></th:block>
+                    </button>
+                </div>
+                <p class="field-hint">
+                    Menghapus akun mahasiswa <strong th:text="${r.user().displayName()}">Nama</strong> (<span th:text="${r.student().nim()}">NIM</span>) akan menghapus seluruh data KRS, nilai, pengumpulan tugas, dan saran belajar miliknya.
+                </p>
+                <form th:action="@{/mahasiswa/{id}/hapus(id=${r.student().userId()})}" method="post" class="dialog-actions mt-4">
+                    <button type="button" class="btn btn-secondary" data-dialog-close="true">Batal</button>
+                    <button type="submit" class="btn btn-danger-outline" data-busy-text="Menghapus...">Ya, Hapus</button>
+                </form>
+            </dialog>
+        </th:block>
+
+        <dialog id="dialog-tambah-mahasiswa" class="sp-dialog" aria-labelledby="tambah-mhs-title" th:attr="data-auto-open=${formOpen != null and formOpen}">
+            <div class="dialog-head">
+                <h2 id="tambah-mhs-title">Tambah Mahasiswa</h2>
+                <button type="button" class="btn btn-ghost" data-dialog-close="true" aria-label="Tutup dialog">
+                    <th:block th:replace="~{fragments/icons :: icon('close')}"></th:block>
+                </button>
+            </div>
+            <form th:action="@{/mahasiswa}" method="post" class="form-stack">
+                <p class="field-hint">Kata sandi awal acak dibuat otomatis dan ditampilkan sekali setelah disimpan.</p>
+                <div class="field">
+                    <label for="add-mhs-prodi">Program studi</label>
+                    <select id="add-mhs-prodi" name="prodi" class="select" required>
+                        <option th:each="p : ${studyPrograms}" th:value="${p.name()}" th:text="${p.label() + ' (' + p.usernamePrefix() + ' / ' + p.nimPrefix() + ')'}">Prodi</option>
+                    </select>
+                </div>
+                <div class="form-grid-2">
+                    <div class="field">
+                        <label for="add-mhs-username">Username</label>
+                        <input id="add-mhs-username" name="username" type="text" class="input" placeholder="contoh: ifs25009" required>
+                    </div>
+                    <div class="field">
+                        <label for="add-mhs-nim">NIM</label>
+                        <input id="add-mhs-nim" name="nim" type="text" class="input" placeholder="contoh: 11S25009" required>
+                    </div>
+                </div>
+                <div class="field">
+                    <label for="add-mhs-name">Nama lengkap</label>
+                    <input id="add-mhs-name" name="displayName" type="text" class="input" required>
+                </div>
+                <div class="form-grid-2">
+                    <div class="field">
+                        <label for="add-mhs-email">Email (opsional)</label>
+                        <input id="add-mhs-email" name="email" type="email" class="input">
+                    </div>
+                    <div class="field">
+                        <label for="add-mhs-year">Angkatan</label>
+                        <input id="add-mhs-year" name="entryYear" type="number" class="input" value="2025" min="1990" max="2099" required>
+                    </div>
+                </div>
+                <div class="dialog-actions">
+                    <button type="button" class="btn btn-secondary" data-dialog-close="true">Batal</button>
+                    <button type="submit" class="btn btn-primary" data-busy-text="Menyimpan...">Simpan Mahasiswa</button>
+                </div>
+            </form>
+        </dialog>
+    </th:block>
+</div>
+</body>
+</html>

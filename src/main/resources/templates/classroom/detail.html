@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="id" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/shell :: head(${detail.course().code() + ' - ' + detail.course().name()}, 'Materi perkuliahan, tugas, pengumpulan, dan daftar peserta kelas.')}"></head>
+<body>
+<div th:replace="~{fragments/shell :: appShell(${detail.course().code()}, 0, ~{::mainSection})}">
+    <th:block th:fragment="mainSection">
+        <div th:replace="~{fragments/components :: toast('ok', ${toastSuccess})}"></div>
+        <div th:replace="~{fragments/components :: toast('danger', ${toastError})}"></div>
+
+        <div class="page-header">
+            <div>
+                <h1 th:text="${detail.course().code() + ' - ' + detail.course().name()}">IF101</h1>
+                <p class="page-subtitle" th:text="${detail.lecturerName() + ' · ' + detail.course().credits() + ' SKS · Semester ' + detail.course().semester()}">Info</p>
+            </div>
+            <div class="action-row">
+                <a th:href="@{/kelas}" class="btn btn-secondary">Kembali ke Kelas</a>
+                <a th:if="${isStudent}"
+                   th:href="@{/saran-belajar(courseId=${detail.course().id()})}"
+                   class="btn btn-soft">Saran AI &amp; Latihan Soal</a>
+            </div>
+        </div>
+
+        <nav class="tab-bar" aria-label="Tab ruang kelas">
+            <a th:href="@{/kelas/{id}(id=${detail.course().id()}, tab='materi')}"
+               class="tab-link"
+               th:classappend="${activeTab == 'materi'} ? 'is-active' : ''">Materi</a>
+            <a th:href="@{/kelas/{id}(id=${detail.course().id()}, tab='tugas')}"
+               class="tab-link"
+               th:classappend="${activeTab == 'tugas'} ? 'is-active' : ''">Tugas</a>
+            <a th:if="${isTeacher}"
+               th:href="@{/kelas/{id}(id=${detail.course().id()}, tab='peserta')}"
+               class="tab-link"
+               th:classappend="${activeTab == 'peserta'} ? 'is-active' : ''">Peserta</a>
+        </nav>
+
+        <section th:if="${activeTab == 'materi'}" aria-label="Materi kelas" class="form-stack">
+            <div th:if="${isTeacher}" class="action-row-between">
+                <h2>Daftar Materi</h2>
+                <button type="button" class="btn btn-accent" data-dialog-open="dialog-tambah-materi">
+                    <th:block th:replace="~{fragments/icons :: icon('plus')}"></th:block>
+                    <span>Tambah Materi</span>
+                </button>
+            </div>
+
+            <div th:if="${#lists.isEmpty(detail.materials())}" class="card">
+                <div th:replace="~{fragments/components :: emptyState(
+                    'Belum ada materi di kelas ini',
+                    'Dosen dapat mengunggah materi teks atau berkas pendukung untuk mahasiswa.',
+                    '',
+                    ''
+                )}"></div>
+            </div>
+
+            <article th:each="m : ${detail.materials()}" class="card form-stack">
+                <div class="action-row-between">
+                    <div>
+                        <h3 th:text="${m.title()}">Judul Materi</h3>
+                        <p class="field-hint mt-1"
+                           th:text="${'Oleh ' + m.authorUsername() + ' · ' + fmt.timestamp(m.createdAt())}">Info</p>
+                    </div>
+                    <span class="status-chip status-neutral">Teori</span>
+                </div>
+                <p th:if="${!m.content().isEmpty()}" class="pre-wrap" th:text="${m.content()}">Isi materi</p>
+                <div class="action-row">
+                    <a th:if="${m.hasFile()}"
+                       th:href="@{/berkas/materi/{id}(id=${m.id()})}"
+                       class="btn btn-secondary btn-sm">
+                        <th:block th:replace="~{fragments/icons :: icon('download')}"></th:block>
+                        <span th:text="${'Unduh: ' + m.fileOriginalName()}">Unduh Lampiran</span>
+                    </a>
+                    <a th:if="${isStudent}"
+                       th:href="@{/saran-belajar(courseId=${detail.course().id()}, materialId=${m.id()})}"
+                       class="btn btn-soft btn-sm">
+                        Saran AI untuk Materi Ini
+                    </a>
+                </div>
+            </article>
+        </section>
+
+        <section th:if="${activeTab == 'tugas'}" aria-label="Tugas kelas" class="form-stack">
+            <div th:if="${isTeacher}" class="action-row-between">
+                <h2>Daftar Tugas</h2>
+                <button type="button" class="btn btn-accent" data-dialog-open="dialog-tambah-tugas">
+                    <th:block th:replace="~{fragments/icons :: icon('plus')}"></th:block>
+                    <span>Buat Tugas</span>
+                </button>
+            </div>
+
+            <div th:if="${#lists.isEmpty(detail.assignments())}" class="card">
+                <div th:replace="~{fragments/components :: emptyState(
+                    'Belum ada tugas di kelas ini',
+                    'Tugas yang dibuat dosen akan muncul berurutan berdasarkan tanggal tenggat.',
+                    '',
+                    ''
+                )}"></div>
+            </div>
+
+            <th:block th:if="${isTeacher}">
+                <article th:each="a : ${detail.assignments()}" class="card form-stack">
+                    <div class="action-row-between">
+                        <div>
+                            <h3 th:text="${a.title()}">Judul Tugas</h3>
+                            <p class="field-hint mt-1"
+                               th:text="${'Tenggat: ' + fmt.dateShort(a.dueDate())}">Tenggat</p>
+                        </div>
+                        <a th:href="@{/kelas/{cid}/tugas/{aid}/pengumpulan(cid=${detail.course().id()}, aid=${a.id()})}"
+                           class="btn btn-primary btn-sm">Lihat Pengumpulan</a>
+                    </div>
+                    <p th:if="${!a.description().isEmpty()}" class="pre-wrap" th:text="${a.description()}">Deskripsi</p>
+                    <p th:if="${!a.rubric().isEmpty()}" class="field-hint pre-wrap" th:text="${'Rubrik: ' + a.rubric()}">Rubrik</p>
+                    <div th:if="${a.hasFile()}">
+                        <a th:href="@{/berkas/tugas/{id}(id=${a.id()})}" class="btn btn-secondary btn-sm">
+                            <th:block th:replace="~{fragments/icons :: icon('download')}"></th:block>
+                            <span th:text="${'Unduh Soal: ' + a.fileOriginalName()}">Unduh</span>
+                        </a>
+                    </div>
+                </article>
+            </th:block>
+
+            <th:block th:if="${isStudent}">
+                <div th:if="${aiConfigured}" class="banner banner-info" role="status">
+                    <th:block th:replace="~{fragments/icons :: icon('info')}"></th:block>
+                    <span>Isi berkas tugas yang diunggah dapat diperiksa otomatis oleh layanan AI secara anonim (tanpa nama atau NIM) sebagai draf untuk dosen.</span>
+                </div>
+
+                <article th:each="item : ${detail.studentAssignments()}" class="card form-stack">
+                    <div class="action-row-between">
+                        <div>
+                            <h3 th:text="${item.assignment().title()}">Judul Tugas</h3>
+                            <p class="field-hint mt-1"
+                               th:text="${'Tenggat: ' + fmt.dateShort(item.assignment().dueDate())}">Tenggat</p>
+                        </div>
+                        <div class="action-row">
+                            <span th:if="${item.lateSubmitted()}" th:replace="~{fragments/components :: statusBadge('warn', 'Terlambat')}"></span>
+                            <span th:if="${item.status().name() == 'FINAL'}" th:replace="~{fragments/components :: statusBadge('ok', ${'Dinilai: ' + fmt.decimal1(item.finalScore())})}"></span>
+                            <span th:if="${item.status().name() != 'FINAL' and item.submittedFileName() != null}" th:replace="~{fragments/components :: statusBadge('info', 'Menunggu penilaian dosen')}"></span>
+                            <span th:if="${item.submittedFileName() == null and item.overdue()}" th:replace="~{fragments/components :: statusBadge('danger', 'Lewat tenggat')}"></span>
+                            <span th:if="${item.submittedFileName() == null and !item.overdue()}" th:replace="~{fragments/components :: statusBadge('neutral', 'Belum dikumpulkan')}"></span>
+                        </div>
+                    </div>
+
+                    <p th:if="${!item.assignment().description().isEmpty()}" class="pre-wrap" th:text="${item.assignment().description()}">Deskripsi</p>
+                    <div th:if="${item.assignment().hasFile()}">
+                        <a th:href="@{/berkas/tugas/{id}(id=${item.assignment().id()})}" class="btn btn-secondary btn-sm">
+                            <th:block th:replace="~{fragments/icons :: icon('download')}"></th:block>
+                            <span th:text="${'Lampiran Tugas: ' + item.assignment().fileOriginalName()}">Unduh</span>
+                        </a>
+                    </div>
+
+                    <div th:if="${item.submittedFileName() != null}" class="card-soft">
+                        <strong th:text="${'Berkas dikumpulkan: ' + item.submittedFileName()}">file.java</strong>
+                        <div class="field-hint mt-1" th:text="${'Dikumpulkan pada ' + fmt.timestamp(item.submittedAt())}">Waktu</div>
+                    </div>
+
+                    <div th:if="${item.status().name() == 'FINAL'}" class="card-soft">
+                        <strong>Umpan balik dosen</strong>
+                        <p class="mt-1 pre-wrap" th:text="${item.finalFeedback() != null and !item.finalFeedback().isEmpty() ? item.finalFeedback() : 'Tidak ada catatan tambahan.'}">Umpan balik</p>
+                    </div>
+
+                    <form th:if="${item.status().name() != 'FINAL'}"
+                          th:action="@{/kelas/{cid}/tugas/{aid}/kumpul(cid=${detail.course().id()}, aid=${item.assignment().id()})}"
+                          method="post"
+                          enctype="multipart/form-data"
+                          class="dropzone">
+                        <div class="field">
+                            <label th:for="${'sub-file-' + item.assignment().id()}"
+                                   th:text="${item.submittedFileName() != null ? 'Ganti berkas tugas (maks. 25 MB)' : 'Pilih berkas untuk dikumpulkan (maks. 25 MB)'}">Pilih berkas</label>
+                            <input th:id="${'sub-file-' + item.assignment().id()}" name="file" type="file" class="input" required>
+                        </div>
+                        <div>
+                            <button type="submit" class="btn btn-primary" data-busy-text="Mengunggah...">
+                                <th:block th:replace="~{fragments/icons :: icon('upload')}"></th:block>
+                                <span th:text="${item.submittedFileName() != null ? 'Kumpulkan Ulang' : 'Kumpulkan Tugas'}">Kumpulkan</span>
+                            </button>
+                        </div>
+                    </form>
+                </article>
+            </th:block>
+        </section>
+
+        <section th:if="${activeTab == 'peserta' and isTeacher}" aria-label="Daftar peserta kelas" class="card">
+            <h2>Daftar Peserta Kelas</h2>
+            <div th:if="${#lists.isEmpty(detail.participants())}" class="mt-3">
+                <p class="field-hint">Belum ada mahasiswa mengambil kelas ini.</p>
+            </div>
+            <div th:unless="${#lists.isEmpty(detail.participants())}" class="desktop-table-wrap mt-3">
+                <table class="data-table">
+                    <thead>
+                    <tr>
+                        <th scope="col">NIM</th>
+                        <th scope="col">Nama Mahasiswa</th>
+                        <th scope="col">Email</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="p : ${detail.participants()}">
+                        <td class="tabular-nums"><strong th:text="${p.nim()}">11S25001</strong></td>
+                        <td th:text="${p.displayName()}">Nama</td>
+                        <td th:text="${p.email()}">email</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div th:unless="${#lists.isEmpty(detail.participants())}" class="mobile-card-list mt-3">
+                <article th:each="p : ${detail.participants()}" class="card-soft">
+                    <strong th:text="${p.displayName()}">Nama</strong>
+                    <div class="field-hint tabular-nums" th:text="${p.nim() + ' · ' + p.email()}">NIM</div>
+                </article>
+            </div>
+        </section>
+
+        <th:block th:if="${isTeacher}">
+            <dialog id="dialog-tambah-materi" class="sp-dialog" aria-labelledby="tambah-materi-title">
+                <div class="dialog-head">
+                    <h2 id="tambah-materi-title">Tambah Materi Kelas</h2>
+                    <button type="button" class="btn btn-ghost" data-dialog-close="true" aria-label="Tutup dialog">
+                        <th:block th:replace="~{fragments/icons :: icon('close')}"></th:block>
+                    </button>
+                </div>
+                <form th:action="@{/kelas/{id}/materi(id=${detail.course().id()})}" method="post" enctype="multipart/form-data" class="form-stack">
+                    <div class="field">
+                        <label for="mat-title">Judul materi</label>
+                        <input id="mat-title" name="title" type="text" class="input" maxlength="160" required>
+                    </div>
+                    <div class="field">
+                        <label for="mat-content">Isi / ringkasan materi (opsional)</label>
+                        <textarea id="mat-content" name="content" class="textarea"></textarea>
+                    </div>
+                    <div class="field">
+                        <label for="mat-file">Lampiran berkas (opsional, maks. 25 MB)</label>
+                        <input id="mat-file" name="file" type="file" class="input">
+                    </div>
+                    <div class="dialog-actions">
+                        <button type="button" class="btn btn-secondary" data-dialog-close="true">Batal</button>
+                        <button type="submit" class="btn btn-primary" data-busy-text="Menyimpan...">Simpan Materi</button>
+                    </div>
+                </form>
+            </dialog>
+
+            <dialog id="dialog-tambah-tugas" class="sp-dialog" aria-labelledby="tambah-tugas-title">
+                <div class="dialog-head">
+                    <h2 id="tambah-tugas-title">Buat Tugas Kelas</h2>
+                    <button type="button" class="btn btn-ghost" data-dialog-close="true" aria-label="Tutup dialog">
+                        <th:block th:replace="~{fragments/icons :: icon('close')}"></th:block>
+                    </button>
+                </div>
+                <form th:action="@{/kelas/{id}/tugas(id=${detail.course().id()})}" method="post" enctype="multipart/form-data" class="form-stack">
+                    <div class="field">
+                        <label for="tgs-title">Judul tugas</label>
+                        <input id="tgs-title" name="title" type="text" class="input" maxlength="160" required>
+                    </div>
+                    <div class="field">
+                        <label for="tgs-due">Tanggal tenggat</label>
+                        <input id="tgs-due" name="dueDate" type="date" class="input" required>
+                    </div>
+                    <div class="field">
+                        <label for="tgs-desc">Deskripsi tugas</label>
+                        <textarea id="tgs-desc" name="description" class="textarea"></textarea>
+                    </div>
+                    <div class="field">
+                        <label for="tgs-rubric">Rubrik penilaian (opsional, contoh: Ketepatan 40, Kelengkapan 30, Kerapian 30)</label>
+                        <textarea id="tgs-rubric" name="rubric" class="textarea"></textarea>
+                    </div>
+                    <div class="field">
+                        <label for="tgs-file">Lampiran soal (opsional, maks. 25 MB)</label>
+                        <input id="tgs-file" name="file" type="file" class="input">
+                    </div>
+                    <div class="dialog-actions">
+                        <button type="button" class="btn btn-secondary" data-dialog-close="true">Batal</button>
+                        <button type="submit" class="btn btn-primary" data-busy-text="Menyimpan...">Simpan Tugas</button>
+                    </div>
+                </form>
+            </dialog>
+        </th:block>
+    </th:block>
+</div>
+</body>
+</html>

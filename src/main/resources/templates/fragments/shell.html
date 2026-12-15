@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="id" xmlns:th="http://www.thymeleaf.org">
+<head th:fragment="head(pageTitle, pageDescription)">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" th:content="${pageDescription}">
+    <meta name="_csrf" th:if="${_csrf != null}" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:if="${_csrf != null}" th:content="${_csrf.headerName}">
+    <title th:text="${pageTitle + ' | SATI'}">SATI</title>
+    <link rel="icon" type="image/svg+xml" th:href="@{/favicon.svg}">
+    <link rel="stylesheet" th:href="@{/css/sati.css}">
+    <script th:src="@{/js/theme-init.js}"></script>
+    <script th:src="@{/js/app.js}" defer></script>
+</head>
+<body>
+
+<div th:fragment="appShell(pageTitle, badgeCount, content)" class="app-shell" data-app-shell="true">
+    <a href="#konten-utama" class="skip-link">Lewati ke konten utama</a>
+
+    <aside class="sidebar" aria-label="Navigasi utama">
+        <div class="sidebar-top">
+            <div class="sidebar-brand-row">
+                <a th:href="@{/}" class="brand-lockup">
+                    <span class="brand-mark">
+                        <th:block th:replace="~{fragments/icons :: brandMark}"></th:block>
+                    </span>
+                    <span class="brand-name">SATI</span>
+                </a>
+                <button type="button"
+                        class="btn btn-ghost"
+                        data-sidebar-toggle="true"
+                        aria-expanded="true"
+                        aria-label="Ciutkan atau lebarkan bilah samping">
+                    <th:block th:replace="~{fragments/icons :: icon('sidebar')}"></th:block>
+                </button>
+            </div>
+
+            <nav class="sidebar-nav" aria-label="Menu utama" th:if="${currentUser != null}">
+                <a th:href="@{/}"
+                   class="sidebar-link"
+                   th:classappend="${currentPath == '/'} ? 'is-active' : ''">
+                    <th:block th:replace="~{fragments/icons :: icon('home')}"></th:block>
+                    <span class="nav-label">Beranda</span>
+                    <span th:if="${badgeCount != null and badgeCount > 0}"
+                          class="nav-badge tabular-nums"
+                          th:text="${badgeCount}">0</span>
+                </a>
+
+                <a th:href="@{/kelas}"
+                   class="sidebar-link"
+                   th:classappend="${#strings.startsWith(currentPath, '/kelas')} ? 'is-active' : ''">
+                    <th:block th:replace="~{fragments/icons :: icon('book')}"></th:block>
+                    <span class="nav-label">Kelas Saya</span>
+                </a>
+
+                <a th:href="@{/jadwal}"
+                   class="sidebar-link"
+                   th:classappend="${#strings.startsWith(currentPath, '/jadwal')} ? 'is-active' : ''">
+                    <th:block th:replace="~{fragments/icons :: icon('calendar')}"></th:block>
+                    <span class="nav-label">Jadwal</span>
+                </a>
+
+                <a th:if="${currentUser.role().name() == 'MAHASISWA'}"
+                   th:href="@{/krs}"
+                   class="sidebar-link"
+                   th:classappend="${#strings.startsWith(currentPath, '/krs')} ? 'is-active' : ''">
+                    <th:block th:replace="~{fragments/icons :: icon('clipboard')}"></th:block>
+                    <span class="nav-label">Ambil KRS</span>
+                </a>
+
+                <a th:if="${currentUser.role().name() == 'ADMIN' or currentUser.role().name() == 'DOSEN'}"
+                   th:href="@{/nilai}"
+                   class="sidebar-link"
+                   th:classappend="${#strings.startsWith(currentPath, '/nilai')} ? 'is-active' : ''">
+                    <th:block th:replace="~{fragments/icons :: icon('chart')}"></th:block>
+                    <span class="nav-label">Input Nilai</span>
+                </a>
+
+                <a th:href="@{/transkrip}"
+                   class="sidebar-link"
+                   th:classappend="${#strings.startsWith(currentPath, '/transkrip')} ? 'is-active' : ''">
+                    <th:block th:replace="~{fragments/icons :: icon('graduation')}"></th:block>
+                    <span class="nav-label">Hasil Studi</span>
+                </a>
+
+                <a th:if="${currentUser.role().name() == 'MAHASISWA'}"
+                   th:href="@{/saran-belajar}"
+                   class="sidebar-link"
+                   th:classappend="${#strings.startsWith(currentPath, '/saran-belajar')} ? 'is-active' : ''">
+                    <th:block th:replace="~{fragments/icons :: icon('file')}"></th:block>
+                    <span class="nav-label">Saran Belajar</span>
+                </a>
+
+                <th:block th:if="${currentUser.role().name() == 'ADMIN'}">
+                    <span class="sidebar-section-label">Administrasi</span>
+                    <a th:href="@{/mahasiswa}"
+                       class="sidebar-link"
+                       th:classappend="${#strings.startsWith(currentPath, '/mahasiswa')} ? 'is-active' : ''">
+                        <th:block th:replace="~{fragments/icons :: icon('users')}"></th:block>
+                        <span class="nav-label">Mahasiswa</span>
+                    </a>
+                    <a th:href="@{/dosen}"
+                       class="sidebar-link"
+                       th:classappend="${#strings.startsWith(currentPath, '/dosen')} ? 'is-active' : ''">
+                        <th:block th:replace="~{fragments/icons :: icon('user')}"></th:block>
+                        <span class="nav-label">Dosen</span>
+                    </a>
+                    <a th:href="@{/matkul}"
+                       class="sidebar-link"
+                       th:classappend="${#strings.startsWith(currentPath, '/matkul')} ? 'is-active' : ''">
+                        <th:block th:replace="~{fragments/icons :: icon('book')}"></th:block>
+                        <span class="nav-label">Mata Kuliah</span>
+                    </a>
+                    <a th:href="@{/users}"
+                       class="sidebar-link"
+                       th:classappend="${#strings.startsWith(currentPath, '/users')} ? 'is-active' : ''">
+                        <th:block th:replace="~{fragments/icons :: icon('shield')}"></th:block>
+                        <span class="nav-label">Pengguna</span>
+                    </a>
+                    <a th:href="@{/audit}"
+                       class="sidebar-link"
+                       th:classappend="${#strings.startsWith(currentPath, '/audit')} ? 'is-active' : ''">
+                        <th:block th:replace="~{fragments/icons :: icon('clipboard')}"></th:block>
+                        <span class="nav-label">Log Audit</span>
+                    </a>
+                    <a th:href="@{/pengaturan-ai}"
+                       class="sidebar-link"
+                       th:classappend="${#strings.startsWith(currentPath, '/pengaturan-ai')} ? 'is-active' : ''">
+                        <th:block th:replace="~{fragments/icons :: icon('settings')}"></th:block>
+                        <span class="nav-label">Pengaturan AI</span>
+                    </a>
+                </th:block>
+
+                <a th:href="@{/profile}"
+                   class="sidebar-link"
+                   th:classappend="${#strings.startsWith(currentPath, '/profile')} ? 'is-active' : ''">
+                    <th:block th:replace="~{fragments/icons :: icon('settings')}"></th:block>
+                    <span class="nav-label">Profil &amp; Setelan</span>
+                </a>
+            </nav>
+        </div>
+
+        <div class="sidebar-footer" th:if="${currentUser != null}">
+            <div class="sidebar-user-meta">
+                <strong th:text="${currentUser.displayName()}">Pengguna</strong>
+                <div class="field-hint" th:text="${currentUser.role().label()}">Peran</div>
+            </div>
+            <form th:action="@{/logout}" method="post">
+                <button type="submit" class="btn btn-secondary btn-block" data-busy-text="Keluar...">
+                    <th:block th:replace="~{fragments/icons :: icon('logout')}"></th:block>
+                    <span class="nav-label">Keluar</span>
+                </button>
+            </form>
+        </div>
+    </aside>
+
+    <div class="shell-main-wrap">
+        <header class="topbar">
+            <div class="topbar-left">
+                <a th:href="@{/}" class="brand-lockup topbar-brand-mobile">
+                    <span class="brand-mark">
+                        <th:block th:replace="~{fragments/icons :: brandMark}"></th:block>
+                    </span>
+                    <span class="brand-name">SATI</span>
+                </a>
+                <span class="topbar-title" th:text="${pageTitle}">Beranda</span>
+            </div>
+
+            <div class="topbar-actions">
+                <button th:if="${currentUser != null}"
+                        type="button"
+                        class="btn btn-soft"
+                        data-dialog-open="dialog-asisten-ai">
+                    <th:block th:replace="~{fragments/icons :: icon('chat')}"></th:block>
+                    <span>Tanya SATI</span>
+                </button>
+                <button type="button"
+                        class="btn btn-secondary"
+                        data-theme-toggle="true"
+                        aria-pressed="false"
+                        aria-label="Mode Terang, ganti ke mode gelap">
+                    <th:block th:replace="~{fragments/icons :: icon('sun')}"></th:block>
+                    <span data-theme-label="true">Mode Terang</span>
+                </button>
+                <a th:if="${currentUser != null}"
+                   th:href="@{/profile}"
+                   class="user-pill">
+                    <span class="user-avatar" aria-hidden="true">
+                        <img th:if="${currentUser.hasPhoto()}"
+                             th:src="@{'/berkas/foto/' + ${currentUser.username()}}"
+                             alt=""
+                             width="34"
+                             height="34">
+                        <span th:unless="${currentUser.hasPhoto()}" th:text="${currentUser.initials()}">ST</span>
+                    </span>
+                    <span class="user-pill-meta">
+                        <strong th:text="${currentUser.displayName()}">Pengguna</strong>
+                        <span th:text="${currentUser.role().label()}">Peran</span>
+                    </span>
+                </a>
+            </div>
+        </header>
+
+        <main id="konten-utama" class="main-content">
+            <th:block th:replace="${content}"></th:block>
+        </main>
+    </div>
+
+    <nav class="bottom-nav" aria-label="Navigasi ponsel" th:if="${currentUser != null}">
+        <a th:href="@{/}"
+           class="bottom-nav-link"
+           th:classappend="${currentPath == '/'} ? 'is-active' : ''">
+            <th:block th:replace="~{fragments/icons :: icon('home')}"></th:block>
+            <span>Beranda</span>
+        </a>
+        <a th:href="@{/kelas}"
+           class="bottom-nav-link"
+           th:classappend="${#strings.startsWith(currentPath, '/kelas')} ? 'is-active' : ''">
+            <th:block th:replace="~{fragments/icons :: icon('book')}"></th:block>
+            <span>Kelas</span>
+        </a>
+        <a th:if="${currentUser.role().name() == 'MAHASISWA'}"
+           th:href="@{/krs}"
+           class="bottom-nav-link"
+           th:classappend="${#strings.startsWith(currentPath, '/krs')} ? 'is-active' : ''">
+            <th:block th:replace="~{fragments/icons :: icon('clipboard')}"></th:block>
+            <span>KRS</span>
+        </a>
+        <a th:if="${currentUser.role().name() == 'DOSEN'}"
+           th:href="@{/nilai}"
+           class="bottom-nav-link"
+           th:classappend="${#strings.startsWith(currentPath, '/nilai')} ? 'is-active' : ''">
+            <th:block th:replace="~{fragments/icons :: icon('chart')}"></th:block>
+            <span>Nilai</span>
+        </a>
+        <a th:if="${currentUser.role().name() == 'ADMIN'}"
+           th:href="@{/users}"
+           class="bottom-nav-link"
+           th:classappend="${#strings.startsWith(currentPath, '/users')} ? 'is-active' : ''">
+            <th:block th:replace="~{fragments/icons :: icon('shield')}"></th:block>
+            <span>Pengguna</span>
+        </a>
+        <a th:href="@{/jadwal}"
+           class="bottom-nav-link"
+           th:classappend="${#strings.startsWith(currentPath, '/jadwal')} ? 'is-active' : ''">
+            <th:block th:replace="~{fragments/icons :: icon('calendar')}"></th:block>
+            <span>Jadwal</span>
+        </a>
+        <a th:href="@{/profile}"
+           class="bottom-nav-link"
+           th:classappend="${#strings.startsWith(currentPath, '/profile')} ? 'is-active' : ''">
+            <th:block th:replace="~{fragments/icons :: icon('settings')}"></th:block>
+            <span>Profil</span>
+        </a>
+    </nav>
+
+    <dialog th:if="${currentUser != null}"
+            id="dialog-asisten-ai"
+            class="sp-dialog sp-drawer-ai"
+            aria-labelledby="asisten-ai-title">
+        <div class="ai-drawer-head">
+            <div class="ai-drawer-title-group">
+                <h2 id="asisten-ai-title">Tanya SATI</h2>
+                <p class="field-hint mt-1">
+                    Asisten akademik berdasarkan data akun Anda.
+                </p>
+            </div>
+            <button type="button" class="btn btn-ghost" data-dialog-close="true" aria-label="Tutup asisten">
+                <th:block th:replace="~{fragments/icons :: icon('close')}"></th:block>
+            </button>
+        </div>
+
+        <div class="ai-drawer-body">
+            <div id="ai-chat-log" class="ai-chat-log" aria-live="polite">
+                <div class="ai-bubble ai-bubble-assistant">
+                    <p>Halo! Tanyakan jadwal kuliah, tenggat tugas, IPK, atau status kelas Anda sesuai data saat ini.</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="ai-drawer-suggestions" th:if="${assistantSuggestions != null and !assistantSuggestions.isEmpty()}">
+            <span class="ai-suggestions-label">Contoh pertanyaan</span>
+            <div class="ai-chips">
+                <button th:each="chip : ${assistantSuggestions}"
+                        type="button"
+                        class="btn btn-secondary ai-chip-btn"
+                        th:attr="data-ai-chip=${chip}"
+                        th:text="${chip}">Pertanyaan</button>
+            </div>
+        </div>
+
+        <div class="ai-drawer-foot">
+            <form id="ai-ask-form" th:action="@{/actions/tanya}" method="post" class="ai-ask-form">
+                <label for="ai-question-input" class="sr-only">Pertanyaan akademik</label>
+                <input id="ai-question-input"
+                       name="question"
+                       type="text"
+                       class="input"
+                       maxlength="300"
+                       placeholder="Tulis pertanyaan akademik..."
+                       data-dialog-focus="true"
+                       required>
+                <button type="submit" class="btn btn-primary ai-submit-btn">Tanya</button>
+            </form>
+            <p class="ai-disclaimer">
+                SATI tidak mengerjakan tugas atau ujian, dan hanya membaca data akun Anda sendiri.
+            </p>
+        </div>
+    </dialog>
+</div>
+
+</body>
+</html>
