@@ -35,7 +35,7 @@ pipeline {
         }
 
         // ============================================================
-        // BUILD & TEST (Maven + Jacoco)
+        // BUILD & TEST (Maven + Jacoco 100%)
         // ============================================================
         stage('Build & Test') {
             agent {
@@ -60,10 +60,11 @@ pipeline {
                         cp .env.example .env
                     fi
 
-                    echo "=== Maven Clean Verify (Jacoco) ==="
-                    # verify = test + jacoco:report + package
+                    echo "=== Maven Clean Verify (Jacoco 100%) ==="
+                    # verify = test + jacoco:check (instruction/branch/line/method/class = 100%)
+                    # -Pproduction = Vaadin frontend production build saat package
                     # cache Maven persisten agar tidak download ulang (hindari 429 Maven Central)
-                    ./mvnw -B clean verify \
+                    ./mvnw -B clean verify -Pproduction \
                         -Dmaven.repo.local="$MAVEN_LOCAL_REPO"
 
                     echo "=== Build & Tests Passed ==="
