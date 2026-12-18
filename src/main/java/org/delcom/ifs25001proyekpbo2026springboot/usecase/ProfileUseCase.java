@@ -72,7 +72,7 @@ public class ProfileUseCase {
 
     public User saveProfile(Long userId, String displayName, String email, String phone, String address) {
         User existing = userRepository.findById(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("Pengguna tidak ditemukan."));
+                .orElseThrow(() -> new ResourceNotFoundException(MSG_USER_NOT_FOUND));
         String normalizedEmail = User.normalizeEmail(email);
         if (normalizedEmail != null && !normalizedEmail.equals(existing.email())
                 && userRepository.existsByEmail(normalizedEmail)) {
@@ -90,7 +90,7 @@ public class ProfileUseCase {
             throw new DomainValidationException("Ukuran foto profil maksimal 5 MB.");
         }
         User existing = userRepository.findById(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("Pengguna tidak ditemukan."));
+                .orElseThrow(() -> new ResourceNotFoundException(MSG_USER_NOT_FOUND));
         String previousKey = existing.photoKey();
         String newKey;
         try (InputStream in = file.content().get()) {

@@ -29,7 +29,7 @@ public class SubmissionController {
     private static final String ATTR_TOAST_SUCCESS = "toastSuccess";
     private static final String ATTR_TOAST_ERROR = "toastError";
     private static final String REDIRECT_CLASS_PREFIX = "redirect:/kelas/";
-    private static final String PATH_ASSIGNMENTS = "/tugas/";
+    private static final String SEGMENT_ASSIGNMENTS = "tugas";
 
     private final ClassroomUseCase classroomUseCase;
     private final CourseRepository courseRepository;
@@ -124,7 +124,7 @@ public class SubmissionController {
         } catch (DomainValidationException | ForbiddenActionException ex) {
             ra.addFlashAttribute(ATTR_TOAST_ERROR, ex.getMessage());
         }
-        return REDIRECT_CLASS_PREFIX + courseId + PATH_ASSIGNMENTS + assignmentId + "/pengumpulan/" + submissionId;
+        return assignmentPath(courseId, assignmentId) + "/pengumpulan/" + submissionId;
     }
 
     @PostMapping("/nilai-ai-semua")
@@ -142,7 +142,11 @@ public class SubmissionController {
         } catch (DomainValidationException | ForbiddenActionException ex) {
             ra.addFlashAttribute(ATTR_TOAST_ERROR, ex.getMessage());
         }
-        return REDIRECT_CLASS_PREFIX + courseId + PATH_ASSIGNMENTS + assignmentId + "/pengumpulan";
+        return assignmentPath(courseId, assignmentId) + "/pengumpulan";
+    }
+
+    private static String assignmentPath(Long courseId, Long assignmentId) {
+        return REDIRECT_CLASS_PREFIX + courseId + '/' + SEGMENT_ASSIGNMENTS + '/' + assignmentId;
     }
 
     @PostMapping("/pengumpulan/{submissionId}/setujui")
@@ -163,7 +167,7 @@ public class SubmissionController {
         } catch (DomainValidationException | ForbiddenActionException ex) {
             ra.addFlashAttribute(ATTR_TOAST_ERROR, ex.getMessage());
         }
-        return REDIRECT_CLASS_PREFIX + courseId + PATH_ASSIGNMENTS + assignmentId + "/pengumpulan/" + submissionId;
+        return assignmentPath(courseId, assignmentId) + "/pengumpulan/" + submissionId;
     }
 
     private static double parseNumericScore(String score) {
