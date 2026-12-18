@@ -19,11 +19,16 @@ public class SatiProperties {
     private boolean demoEnabled = true;
     private String demoAccessCode = "";
     private String rememberMeKey = "";
+    private String appSecretKey = "";
     private String uploadDir = "uploads";
     private String aiEndpoint = "";
     private String aiKey = "";
     private String aiModel = "";
     private boolean aiVision = false;
+    private volatile String dbEndpoint = "";
+    private volatile String dbKey = "";
+    private volatile String dbModel = "";
+    private volatile boolean dbVision = false;
 
     public static class Db {
         private String connection = "h2";
@@ -147,6 +152,14 @@ public class SatiProperties {
         this.rememberMeKey = rememberMeKey;
     }
 
+    public String getAppSecretKey() {
+        return appSecretKey;
+    }
+
+    public void setAppSecretKey(String appSecretKey) {
+        this.appSecretKey = appSecretKey;
+    }
+
     public String getUploadDir() {
         return uploadDir;
     }
@@ -156,7 +169,7 @@ public class SatiProperties {
     }
 
     public String getAiEndpoint() {
-        return aiEndpoint;
+        return isEnvAiConfigured() ? aiEndpoint : dbEndpoint;
     }
 
     public void setAiEndpoint(String aiEndpoint) {
@@ -164,7 +177,7 @@ public class SatiProperties {
     }
 
     public String getAiKey() {
-        return aiKey;
+        return isEnvAiConfigured() ? aiKey : dbKey;
     }
 
     public void setAiKey(String aiKey) {
@@ -172,7 +185,10 @@ public class SatiProperties {
     }
 
     public String getAiModel() {
-        return aiModel;
+        if (isEnvAiConfigured()) {
+            return aiModel;
+        }
+        return (aiModel != null && !aiModel.isBlank()) ? aiModel : dbModel;
     }
 
     public void setAiModel(String aiModel) {
@@ -180,11 +196,22 @@ public class SatiProperties {
     }
 
     public boolean isAiVision() {
-        return aiVision;
+        return isEnvAiConfigured() ? aiVision : dbVision;
     }
 
     public void setAiVision(boolean aiVision) {
         this.aiVision = aiVision;
+    }
+
+    public void applyDbAiConfig(String endpoint, String key, String model, boolean vision) {
+        this.dbEndpoint = endpoint == null ? "" : endpoint.trim();
+        this.dbKey = key == null ? "" : key.trim();
+        this.dbModel = model == null ? "" : model.trim();
+        this.dbVision = vision;
+    }
+
+    public boolean isEnvAiConfigured() {
+        return isValidAiConfig(aiEndpoint, aiKey);
     }
 
     public boolean isPostgres() {
@@ -196,15 +223,19 @@ public class SatiProperties {
     }
 
     public boolean isAiConfigured() {
-        if (aiEndpoint == null || aiEndpoint.isBlank() || aiKey == null || aiKey.isBlank()) {
+        return isValidAiConfig(getAiEndpoint(), getAiKey());
+    }
+
+    public static boolean isValidAiConfig(String endpoint, String key) {
+        if (endpoint == null || endpoint.isBlank() || key == null || key.isBlank()) {
             return false;
         }
-        String trimmedKey = aiKey.trim().toLowerCase(Locale.ROOT);
+        String trimmedKey = key.trim().toLowerCase(Locale.ROOT);
         if (PLACEHOLDER_KEYS.contains(trimmedKey)) {
             return false;
         }
         try {
-            URI uri = URI.create(aiEndpoint.trim());
+            URI uri = URI.create(endpoint.trim());
             String scheme = uri.getScheme();
             String host = uri.getHost();
             if ("https".equalsIgnoreCase(scheme)) {

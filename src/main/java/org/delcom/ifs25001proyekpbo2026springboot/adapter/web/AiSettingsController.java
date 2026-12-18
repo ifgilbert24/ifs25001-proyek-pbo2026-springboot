@@ -2,6 +2,7 @@ package org.delcom.ifs25001proyekpbo2026springboot.adapter.web;
 
 import org.delcom.ifs25001proyekpbo2026springboot.adapter.security.SatiPrincipal;
 import org.delcom.ifs25001proyekpbo2026springboot.domain.exception.DomainValidationException;
+import org.delcom.ifs25001proyekpbo2026springboot.domain.port.AiConfigStore;
 import org.delcom.ifs25001proyekpbo2026springboot.framework.config.SatiProperties;
 import org.delcom.ifs25001proyekpbo2026springboot.usecase.AiSettingsUseCase;
 import org.springframework.security.core.Authentication;
@@ -10,6 +11,7 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Controller
@@ -32,6 +34,42 @@ public class AiSettingsController {
         return "admin/ai-settings";
     }
 
+    @PostMapping
+    public String save(
+            Authentication authentication,
+            @RequestParam(defaultValue = "") String endpoint,
+            @RequestParam(defaultValue = "") String apiKey,
+            @RequestParam(defaultValue = "") String modelName,
+            @RequestParam(defaultValue = "false") boolean vision,
+            RedirectAttributes ra
+    ) {
+        SatiPrincipal principal = (SatiPrincipal) authentication.getPrincipal();
+        try {
+            AiConfigStore.StoredAiConfig saved = aiSettingsUseCase.saveConfig(
+                    principal.toDomainUser(),
+                    endpoint,
+                    apiKey,
+                    modelName,
+                    vision,
+                    properties.getAiKey()
+            );
+            properties.applyDbAiConfig(saved.endpoint(), saved.apiKey(), saved.model(), saved.vision());
+            ra.addFlashAttribute("toastSuccess", "Konfigurasi AI berhasil disimpan terenkripsi dan langsung aktif.");
+        } catch (DomainValidationException ex) {
+            ra.addFlashAttribute("toastError", ex.getMessage());
+        }
+        return REDIRECT_SETTINGS;
+    }
+
+    @PostMapping("/hapus")
+    public String clear(Authentication authentication, RedirectAttributes ra) {
+        SatiPrincipal principal = (SatiPrincipal) authentication.getPrincipal();
+        aiSettingsUseCase.clearConfig(principal.toDomainUser());
+        properties.applyDbAiConfig("", "", "", false);
+        ra.addFlashAttribute("toastSuccess", "Konfigurasi AI yang tersimpan di basis data telah dihapus.");
+        return REDIRECT_SETTINGS;
+    }
+
     @PostMapping("/uji")
     public String testConnection(Authentication authentication, RedirectAttributes ra) {
         SatiPrincipal principal = (SatiPrincipal) authentication.getPrincipal();
@@ -47,6 +85,7 @@ public class AiSettingsController {
     private AiSettingsUseCase.AiConfigSnapshot snapshot() {
         return new AiSettingsUseCase.AiConfigSnapshot(
                 properties.isAiConfigured(),
+                properties.isEnvAiConfigured(),
                 properties.getAiEndpoint(),
                 properties.getAiKey(),
                 properties.getAiModel(),

@@ -52,6 +52,7 @@ sati:
   demo-enabled: ${DEMO_ENABLED:true}
   demo-access-code: ${DEMO_ACCESS_CODE:1234}
   remember-me-key: ${REMEMBER_ME_KEY:sati-remember-me-dev-key-2026}
+  app-secret-key: ${APP_SECRET_KEY:${APP_KEY:${JWT_SECRET:}}}
   upload-dir: ${UPLOAD_DIR:uploads}
   ai-endpoint: ${OPENAI_ENDPOINT:}
   ai-key: ${OPENAI_KEY:}

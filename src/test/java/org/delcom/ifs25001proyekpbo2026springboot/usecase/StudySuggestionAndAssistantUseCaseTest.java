@@ -169,5 +169,9 @@ class StudySuggestionAndAssistantUseCaseTest {
         AiSettingsUseCase.AiStatus status = aiSettings.status(admin, cfg);
         assertThat(status.maskedKey()).doesNotContain("secret-key");
         assertThat(aiSettings.testConnection(admin, cfg).success()).isTrue();
+        assertThat(aiSettings.saveConfig(admin, "https://delcom.org/api/v1", "", "deepseek-v4-flash", false, "llm_existing")
+                .apiKey()).isEqualTo("llm_existing");
+        assertThatThrownBy(() -> aiSettings.saveConfig(admin, "http://example.com/v1", "llm_key", "m", false, ""))
+                .isInstanceOf(DomainValidationException.class);
     }
 }

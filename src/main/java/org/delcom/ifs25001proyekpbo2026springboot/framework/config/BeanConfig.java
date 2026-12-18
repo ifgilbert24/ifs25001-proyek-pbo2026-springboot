@@ -1,5 +1,6 @@
 package org.delcom.ifs25001proyekpbo2026springboot.framework.config;
 
+import org.delcom.ifs25001proyekpbo2026springboot.domain.port.AiConfigStore;
 import org.delcom.ifs25001proyekpbo2026springboot.domain.port.AiGateway;
 import org.delcom.ifs25001proyekpbo2026springboot.domain.port.AiGrader;
 import org.delcom.ifs25001proyekpbo2026springboot.domain.port.AssignmentRepository;
@@ -209,8 +210,12 @@ public class BeanConfig {
     }
 
     @Bean
-    public AiSettingsUseCase aiSettingsUseCase(AiGateway aiGateway, AuditLogRepository auditLogRepository) {
-        return new AiSettingsUseCase(aiGateway, auditLogRepository);
+    public AiSettingsUseCase aiSettingsUseCase(
+            AiGateway aiGateway,
+            AuditLogRepository auditLogRepository,
+            AiConfigStore aiConfigStore
+    ) {
+        return new AiSettingsUseCase(aiGateway, auditLogRepository, aiConfigStore);
     }
 
     @Bean

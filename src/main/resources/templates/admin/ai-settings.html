@@ -9,7 +9,7 @@
 
         <div th:replace="~{fragments/components :: pageHeader(
             'Pengaturan Layanan AI',
-            'Kunci API AI dibaca dari variabel lingkungan (.env) agar tidak pernah tersimpan sebagai teks biasa di basis data atau repositori.'
+            'Konfigurasi AI dapat diatur dari variabel lingkungan (.env) atau disimpan terenkripsi (AES-GCM) di basis data melalui halaman ini.'
         )}"></div>
 
         <section class="card form-stack" aria-label="Status konfigurasi AI">
@@ -32,25 +32,63 @@
                     <strong class="mono-code" th:text="${status.maskedKey()}">Belum diatur</strong>
                 </div>
                 <div class="card-soft">
-                    <div class="field-hint">Mode Vision</div>
-                    <strong th:text="${status.vision() ? 'Aktif' : 'Nonaktif (khusus teks P0)'}">Nonaktif</strong>
+                    <div class="field-hint">Sumber Konfigurasi</div>
+                    <strong th:text="${status.fromEnv()} ? 'Variabel Lingkungan (.env)' : (${status.active()} ? 'Basis Data (Terenkripsi)' : 'Belum Diatur')">Belum Diatur</strong>
                 </div>
             </div>
 
-            <div class="card-soft">
-                <h3>Cara Mengaktifkan</h3>
-                <p class="field-hint mt-1">
-                    Atur variabel lingkungan <code>OPENAI_ENDPOINT</code>, <code>OPENAI_KEY</code>, dan <code>OPENAI_MODEL</code> pada berkas <code>.env</code> server lalu mulai ulang aplikasi.
-                </p>
-            </div>
-
-            <div>
+            <div class="action-row">
                 <form th:action="@{/pengaturan-ai/uji}" method="post">
                     <button type="submit" class="btn btn-primary" th:disabled="${!status.active()}" data-busy-text="Menguji koneksi...">
                         Uji Koneksi AI
                     </button>
                 </form>
+                <form th:if="${status.hasDbConfig()}" th:action="@{/pengaturan-ai/hapus}" method="post">
+                    <button type="submit" class="btn btn-ghost">Hapus Konfigurasi DB</button>
+                </form>
             </div>
+        </section>
+
+        <section class="card form-stack mt-2" aria-label="Formulir konfigurasi AI">
+            <h2>Atur Konfigurasi AI</h2>
+            <p th:if="${status.fromEnv()}" class="field-hint">
+                Variabel lingkungan <code>OPENAI_ENDPOINT</code> dan <code>OPENAI_KEY</code> sedang aktif dan diprioritaskan di atas pengaturan basis data.
+            </p>
+            <p th:unless="${status.fromEnv()}" class="field-hint">
+                Isi endpoint, kunci API, dan model OpenAI-compatible di bawah ini. Kunci API dienkripsi dengan AES-256-GCM sebelum disimpan ke basis data.
+            </p>
+
+            <form th:action="@{/pengaturan-ai}" method="post" class="form-stack">
+                <div class="field">
+                    <label for="ai-endpoint">Endpoint API</label>
+                    <input id="ai-endpoint" name="endpoint" type="url" required
+                           th:value="${status.endpoint()}"
+                           placeholder="https://delcom.org/api/v1"/>
+                </div>
+                <div class="form-grid-2">
+                    <div class="field">
+                        <label for="ai-key">Kunci API (API Key)</label>
+                        <input id="ai-key" name="apiKey" type="password" autocomplete="new-password"
+                               th:required="${!status.active()}"
+                               th:placeholder="${status.active()} ? 'Kosongkan jika tidak ingin mengubah kunci' : 'llm_... atau sk-...'"/>
+                    </div>
+                    <div class="field">
+                        <label for="ai-model">Model</label>
+                        <input id="ai-model" name="modelName" type="text"
+                               th:value="${status.model() == 'gpt-4o-mini (default)' ? '' : status.model()}"
+                               placeholder="deepseek-v4-flash"/>
+                    </div>
+                </div>
+                <label class="check-row">
+                    <input type="checkbox" name="vision" value="true" th:checked="${status.vision()}"/>
+                    <span>Aktifkan mode vision (opsional)</span>
+                </label>
+                <div>
+                    <button type="submit" class="btn btn-primary" data-busy-text="Menyimpan...">
+                        Simpan Konfigurasi AI
+                    </button>
+                </div>
+            </form>
         </section>
     </th:block>
 </div>
