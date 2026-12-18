@@ -30,6 +30,9 @@ public class JdbcAiConfigStore implements AiConfigStore {
     private static final String KEY_MODEL = "ai.model";
     private static final String KEY_VISION = "ai.vision";
     private static final String CIPHER_PREFIX = "v1:";
+    private static final String CIPHER_ALGO = "AES/GCM/NoPadding";
+    private static final String HMAC_ALGO = "HmacSHA256";
+    private static final String KEY_DERIVATION_CONTEXT = "sati-ai-config-v1";
     private static final int GCM_IV_BYTES = 12;
     private static final int GCM_TAG_BITS = 128;
 
@@ -39,7 +42,7 @@ public class JdbcAiConfigStore implements AiConfigStore {
 
     public JdbcAiConfigStore(
             JdbcClient jdbc,
-            @Value("${sati.app-secret-key:${sati.remember-me-key:sati-default-secret}}") String secret
+            @Value("${sati.app-secret-key:${sati.remember-me-key:}}") String secret
     ) {
         this.jdbc = jdbc;
         this.encryptionKey = deriveKey(secret);
@@ -106,7 +109,7 @@ public class JdbcAiConfigStore implements AiConfigStore {
         try {
             byte[] iv = new byte[GCM_IV_BYTES];
             secureRandom.nextBytes(iv);
-            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            Cipher cipher = Cipher.getInstance(CIPHER_ALGO);
             cipher.init(Cipher.ENCRYPT_MODE, encryptionKey, new GCMParameterSpec(GCM_TAG_BITS, iv));
             byte[] ciphertext = cipher.doFinal(plaintext.getBytes(StandardCharsets.UTF_8));
             byte[] combined = new byte[iv.length + ciphertext.length];
@@ -135,12 +138,16 @@ public class JdbcAiConfigStore implements AiConfigStore {
         return new String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8);
     }
 
-    private static SecretKey deriveKey(String secret) {
+    private SecretKey deriveKey(String secret) {
+        if (secret == null || secret.isBlank()) {
+            byte[] ephemeral = new byte[32];
+            secureRandom.nextBytes(ephemeral);
+            return new SecretKeySpec(ephemeral, "AES");
+        }
         try {
-            String effective = (secret == null || secret.isBlank()) ? "sati-default-secret" : secret.trim();
-            Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec("sati-ai-config-v1".getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-            byte[] derived = mac.doFinal(effective.getBytes(StandardCharsets.UTF_8));
+            Mac mac = Mac.getInstance(HMAC_ALGO);
+            mac.init(new SecretKeySpec(secret.trim().getBytes(StandardCharsets.UTF_8), HMAC_ALGO));
+            byte[] derived = mac.doFinal(KEY_DERIVATION_CONTEXT.getBytes(StandardCharsets.UTF_8));
             return new SecretKeySpec(derived, "AES");
         } catch (GeneralSecurityException ex) {
             throw new IllegalStateException("Gagal menyiapkan kunci enkripsi AI", ex);

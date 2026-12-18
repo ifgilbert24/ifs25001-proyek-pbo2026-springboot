@@ -13,11 +13,11 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 
 public class AiSettingsUseCase {
     private static final int MAX_TESTS_PER_MINUTE = 5;
+    private static final String ENTITY_AI_SETTINGS = "AiSettings";
     private static final Set<String> PLACEHOLDER_KEYS = Set.of(
             "key", "changeme", "your-key", "your_api_key", "placeholder", "nama-key"
     );
@@ -28,8 +28,11 @@ public class AiSettingsUseCase {
         }
     }
 
-    public record AiStatus(boolean active, String host, String model, String maskedKey, boolean vision,
-                           boolean fromEnv, String endpoint, boolean hasDbConfig) {
+    public record AiStatus(boolean active, String endpoint, String model, String maskedKey, boolean vision,
+                           boolean fromEnv, boolean hasDbConfig) {
+        public String host() {
+            return extractHost(endpoint);
+        }
     }
 
     public record AiTestResult(boolean success, String message, long latencyMs) {
@@ -40,10 +43,6 @@ public class AiSettingsUseCase {
     private final AiConfigStore aiConfigStore;
     private final Deque<Instant> testCalls = new ArrayDeque<>();
 
-    public AiSettingsUseCase(AiGateway aiGateway, AuditLogRepository auditLogRepository) {
-        this(aiGateway, auditLogRepository, new NoopAiConfigStore());
-    }
-
     public AiSettingsUseCase(AiGateway aiGateway, AuditLogRepository auditLogRepository, AiConfigStore aiConfigStore) {
         this.aiGateway = Objects.requireNonNull(aiGateway);
         this.auditLogRepository = Objects.requireNonNull(auditLogRepository);
@@ -52,12 +51,11 @@ public class AiSettingsUseCase {
 
     public AiStatus status(User actor, AiConfigSnapshot config) {
         UserAdminUseCase.requireAdmin(actor.role());
-        String host = extractHost(config.endpoint());
         String model = (config.model() == null || config.model().isBlank()) ? "gpt-4o-mini (default)" : config.model().trim();
         String masked = maskKey(config.rawKey(), config.configured());
         String safeEndpoint = config.endpoint() == null ? "" : config.endpoint().trim();
         boolean hasDb = aiConfigStore.load().isPresent();
-        return new AiStatus(config.configured(), host, model, masked, config.vision(), config.fromEnv(), safeEndpoint, hasDb);
+        return new AiStatus(config.configured(), safeEndpoint, model, masked, config.vision(), config.fromEnv(), hasDb);
     }
 
     public AiConfigStore.StoredAiConfig saveConfig(
@@ -83,7 +81,7 @@ public class AiSettingsUseCase {
         aiConfigStore.save(stored);
         auditLogRepository.append(AuditLog.of(
                 "AI_SETTINGS_SAVE", actor.username(), actor.role().name(),
-                "AiSettings", extractHost(cleanEndpoint),
+                ENTITY_AI_SETTINGS, extractHost(cleanEndpoint),
                 "Konfigurasi AI disimpan terenkripsi (model: " + (cleanModel.isEmpty() ? "default" : cleanModel) + ")"
         ));
         return stored;
@@ -94,7 +92,7 @@ public class AiSettingsUseCase {
         aiConfigStore.clear();
         auditLogRepository.append(AuditLog.of(
                 "AI_SETTINGS_CLEAR", actor.username(), actor.role().name(),
-                "AiSettings", "clear",
+                ENTITY_AI_SETTINGS, "clear",
                 "Konfigurasi AI basis data dihapus"
         ));
     }
@@ -104,34 +102,24 @@ public class AiSettingsUseCase {
             throw new DomainValidationException("Endpoint API AI wajib diisi.");
         }
         String trimmed = endpoint.trim();
+        if (isAllowedEndpoint(trimmed)) {
+            return trimmed;
+        }
+        throw new DomainValidationException("Endpoint API AI harus berupa URL https:// yang valid (atau http://localhost).");
+    }
+
+    private static boolean isAllowedEndpoint(String trimmed) {
         try {
             URI uri = URI.create(trimmed);
             String scheme = uri.getScheme();
             String host = uri.getHost();
             if ("https".equalsIgnoreCase(scheme) && host != null && !host.isBlank()) {
-                return trimmed;
+                return true;
             }
-            if ("http".equalsIgnoreCase(scheme) && ("localhost".equalsIgnoreCase(host) || "127.0.0.1".equals(host))) {
-                return trimmed;
-            }
-        } catch (IllegalArgumentException ignored) {
-            // handled below
-        }
-        throw new DomainValidationException("Endpoint API AI harus berupa URL https:// yang valid (atau http://localhost).");
-    }
-
-    private static final class NoopAiConfigStore implements AiConfigStore {
-        @Override
-        public Optional<StoredAiConfig> load() {
-            return Optional.empty();
-        }
-
-        @Override
-        public void save(StoredAiConfig config) {
-        }
-
-        @Override
-        public void clear() {
+            return "http".equalsIgnoreCase(scheme)
+                    && ("localhost".equalsIgnoreCase(host) || "127.0.0.1".equals(host));
+        } catch (IllegalArgumentException ex) {
+            return false;
         }
     }
 
@@ -154,7 +142,7 @@ public class AiSettingsUseCase {
         boolean ok = reply.isPresent() && !reply.get().isBlank();
         auditLogRepository.append(AuditLog.of(
                 "AI_ASK", actor.username(), actor.role().name(),
-                "AiSettings", ok ? "ok" : "fail",
+                ENTITY_AI_SETTINGS, ok ? "ok" : "fail",
                 "Uji koneksi AI (" + (ok ? "berhasil" : "gagal") + ", " + latency + " ms)"
         ));
         return ok

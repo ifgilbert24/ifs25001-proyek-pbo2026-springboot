@@ -23,8 +23,10 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Base64;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -77,19 +79,44 @@ class JdbcRepositoriesTest {
         assertThat(auditLogRepository.count("JDBC_TEST", "lect_jdbc", null, null)).isEqualTo(1);
         assertThat(auditLogRepository.search("JDBC_TEST", "lect_jdbc", null, null, 10, 0)).hasSize(1);
 
+        String sampleApiKey = "test-api-key-987654321";
         aiConfigStore.save(new AiConfigStore.StoredAiConfig(
-                "https://delcom.org/api/v1", "llm_secret_test_value_1234", "deepseek-v4-flash", false
+                "https://delcom.org/api/v1", sampleApiKey, "deepseek-v4-flash", false
         ));
         String storedRaw = jdbcClient.sql("SELECT setting_value FROM app_settings WHERE setting_key = 'ai.key'")
                 .query(String.class)
                 .single();
-        assertThat(storedRaw).startsWith("v1:").doesNotContain("llm_secret_test_value_1234");
+        assertThat(storedRaw).startsWith("v1:").doesNotContain(sampleApiKey);
         AiConfigStore.StoredAiConfig loaded = aiConfigStore.load().orElseThrow();
         assertThat(loaded.endpoint()).isEqualTo("https://delcom.org/api/v1");
-        assertThat(loaded.apiKey()).isEqualTo("llm_secret_test_value_1234");
+        assertThat(loaded.apiKey()).isEqualTo(sampleApiKey);
         assertThat(loaded.model()).isEqualTo("deepseek-v4-flash");
+
+        // Edge cases for load(): missing key, wrong prefix, short ciphertext, tampered ciphertext
+        jdbcClient.sql("DELETE FROM app_settings WHERE setting_key = 'ai.key'").update();
+        assertThat(aiConfigStore.load()).isEmpty();
+
+        jdbcClient.sql("INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('ai.key', 'plain-invalid', CURRENT_TIMESTAMP)")
+                .update();
+        assertThat(aiConfigStore.load()).isEmpty();
+
+        String tooShort = "v1:" + Base64.getEncoder().encodeToString("short".getBytes(StandardCharsets.UTF_8));
+        jdbcClient.sql("UPDATE app_settings SET setting_value = :v WHERE setting_key = 'ai.key'").param("v", tooShort).update();
+        assertThat(aiConfigStore.load()).isEmpty();
+
+        String tampered = "v1:" + Base64.getEncoder().encodeToString("0123456789abcdef0123456789".getBytes(StandardCharsets.UTF_8));
+        jdbcClient.sql("UPDATE app_settings SET setting_value = :v WHERE setting_key = 'ai.key'").param("v", tampered).update();
+        assertThat(aiConfigStore.load()).isEmpty();
 
         aiConfigStore.clear();
         assertThat(aiConfigStore.load()).isEmpty();
+
+        JdbcAiConfigStore ephemeralStore = new JdbcAiConfigStore(jdbcClient, "");
+        ephemeralStore.save(new AiConfigStore.StoredAiConfig("http://localhost:11434/v1", "ephemeral-secret", null, true));
+        AiConfigStore.StoredAiConfig ephemeralLoaded = ephemeralStore.load().orElseThrow();
+        assertThat(ephemeralLoaded.apiKey()).isEqualTo("ephemeral-secret");
+        assertThat(ephemeralLoaded.model()).isEmpty();
+        assertThat(ephemeralLoaded.vision()).isTrue();
+        ephemeralStore.clear();
     }
 }

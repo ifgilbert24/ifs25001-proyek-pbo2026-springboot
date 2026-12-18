@@ -25,6 +25,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrlPattern;
@@ -164,5 +165,47 @@ class SecurityAndRbacIntegrationTest {
 
         mockMvc.perform(get("/").session(session))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void adminCanManageAiSettingsViaWebUi() throws Exception {
+        MockHttpSession admin = loginAsDemo("ADMIN");
+
+        mockMvc.perform(get("/pengaturan-ai").session(admin))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/pengaturan-ai").with(csrf()).session(admin)
+                        .param("endpoint", "http://example.com/v1")
+                        .param("apiKey", "test-key"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/pengaturan-ai"))
+                .andExpect(flash().attributeExists("toastError"));
+
+        mockMvc.perform(post("/pengaturan-ai").with(csrf()).session(admin)
+                        .param("endpoint", "http://127.0.0.1:1/v1")
+                        .param("apiKey", "test-web-key-123456")
+                        .param("modelName", "deepseek-v4-flash")
+                        .param("vision", "true"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/pengaturan-ai"))
+                .andExpect(flash().attributeExists("toastSuccess"));
+
+        mockMvc.perform(get("/pengaturan-ai").session(admin))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/pengaturan-ai/uji").with(csrf()).session(admin))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/pengaturan-ai"))
+                .andExpect(flash().attributeExists("toastError"));
+
+        mockMvc.perform(post("/pengaturan-ai/hapus").with(csrf()).session(admin))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/pengaturan-ai"))
+                .andExpect(flash().attributeExists("toastSuccess"));
+
+        mockMvc.perform(post("/pengaturan-ai/uji").with(csrf()).session(admin))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/pengaturan-ai"))
+                .andExpect(flash().attributeExists("toastError"));
     }
 }

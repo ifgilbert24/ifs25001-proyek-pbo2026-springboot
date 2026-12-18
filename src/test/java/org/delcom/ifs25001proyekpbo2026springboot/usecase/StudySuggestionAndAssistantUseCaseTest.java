@@ -11,6 +11,7 @@ import org.delcom.ifs25001proyekpbo2026springboot.domain.model.StudySuggestion;
 import org.delcom.ifs25001proyekpbo2026springboot.domain.model.SuggestionKind;
 import org.delcom.ifs25001proyekpbo2026springboot.domain.model.SuggestionProposal;
 import org.delcom.ifs25001proyekpbo2026springboot.domain.model.User;
+import org.delcom.ifs25001proyekpbo2026springboot.domain.port.AiConfigStore;
 import org.delcom.ifs25001proyekpbo2026springboot.domain.port.AiGateway;
 import org.delcom.ifs25001proyekpbo2026springboot.domain.port.StudySuggestionAi;
 import org.junit.jupiter.api.BeforeEach;
@@ -161,17 +162,80 @@ class StudySuggestionAndAssistantUseCaseTest {
         assertThat(dashboardUseCase.getDashboard(lecturer, false).lecturer()).isNotNull();
         assertThat(dashboardUseCase.getDashboard(admin, false).admin()).isNotNull();
 
-        // AiSettings masked key & test rate limit
-        AiSettingsUseCase aiSettings = new AiSettingsUseCase(fakeGateway, repos.audit);
+        // AiSettings status, save/clear config, masked key & test rate limit
+        AtomicReference<AiConfigStore.StoredAiConfig> storedConfig = new AtomicReference<>();
+        AiConfigStore inMemoryStore = new AiConfigStore() {
+            @Override
+            public Optional<StoredAiConfig> load() {
+                return Optional.ofNullable(storedConfig.get());
+            }
+
+            @Override
+            public void save(StoredAiConfig config) {
+                storedConfig.set(config);
+            }
+
+            @Override
+            public void clear() {
+                storedConfig.set(null);
+            }
+        };
+        AiSettingsUseCase aiSettings = new AiSettingsUseCase(fakeGateway, repos.audit, inMemoryStore);
+        AiSettingsUseCase.AiConfigSnapshot unconfigured = new AiSettingsUseCase.AiConfigSnapshot(false, "", "", "", false);
+        AiSettingsUseCase.AiStatus emptyStatus = aiSettings.status(admin, unconfigured);
+        assertThat(emptyStatus.host()).isEqualTo("-");
+        assertThat(emptyStatus.maskedKey()).isEqualTo("Belum diatur");
+        assertThat(emptyStatus.hasDbConfig()).isFalse();
+        assertThatThrownBy(() -> aiSettings.testConnection(admin, unconfigured))
+                .isInstanceOf(DomainValidationException.class);
+
+        AiSettingsUseCase.AiConfigSnapshot shortKeyCfg = new AiSettingsUseCase.AiConfigSnapshot(
+                true, "http://[bad", "short", "", true
+        );
+        AiSettingsUseCase.AiStatus shortStatus = aiSettings.status(admin, shortKeyCfg);
+        assertThat(shortStatus.host()).isEqualTo("-");
+        assertThat(shortStatus.maskedKey()).isEqualTo("********");
+
+        AiConfigStore.StoredAiConfig savedHttps = aiSettings.saveConfig(
+                admin, "https://delcom.org/api/v1", "test-api-key-9876", "deepseek-v4-flash", false, ""
+        );
+        assertThat(savedHttps.endpoint()).isEqualTo("https://delcom.org/api/v1");
+        assertThat(aiSettings.saveConfig(admin, "http://localhost:11434/v1", "", "llama3", true, "existing-key").apiKey())
+                .isEqualTo("existing-key");
+        assertThat(aiSettings.saveConfig(admin, "http://127.0.0.1:8080/v1", "local-key", "", false, "").model())
+                .isEmpty();
+
+        assertThatThrownBy(() -> aiSettings.saveConfig(admin, "", "k", "m", false, ""))
+                .isInstanceOf(DomainValidationException.class);
+        assertThatThrownBy(() -> aiSettings.saveConfig(admin, "http://example.com/v1", "k", "m", false, ""))
+                .isInstanceOf(DomainValidationException.class);
+        assertThatThrownBy(() -> aiSettings.saveConfig(admin, "http://[invalid", "k", "m", false, ""))
+                .isInstanceOf(DomainValidationException.class);
+        assertThatThrownBy(() -> aiSettings.saveConfig(admin, "https://delcom.org/api/v1", "", "m", false, ""))
+                .isInstanceOf(DomainValidationException.class);
+        assertThatThrownBy(() -> aiSettings.saveConfig(admin, "https://delcom.org/api/v1", "changeme", "m", false, ""))
+                .isInstanceOf(DomainValidationException.class);
+
         AiSettingsUseCase.AiConfigSnapshot cfg = new AiSettingsUseCase.AiConfigSnapshot(
                 true, "https://api.openai.com/v1/chat/completions", "sk-secret-key-9876", "gpt-4o-mini", false
         );
         AiSettingsUseCase.AiStatus status = aiSettings.status(admin, cfg);
         assertThat(status.maskedKey()).doesNotContain("secret-key");
+        assertThat(status.host()).isEqualTo("api.openai.com");
+        assertThat(status.hasDbConfig()).isTrue();
+
         assertThat(aiSettings.testConnection(admin, cfg).success()).isTrue();
-        assertThat(aiSettings.saveConfig(admin, "https://delcom.org/api/v1", "", "deepseek-v4-flash", false, "llm_existing")
-                .apiKey()).isEqualTo("llm_existing");
-        assertThatThrownBy(() -> aiSettings.saveConfig(admin, "http://example.com/v1", "llm_key", "m", false, ""))
-                .isInstanceOf(DomainValidationException.class);
+        llmReply.set(null);
+        assertThat(aiSettings.testConnection(admin, cfg).success()).isFalse();
+        llmReply.set("OK");
+        for (int i = 0; i < 3; i++) {
+            assertThat(aiSettings.testConnection(admin, cfg).success()).isTrue();
+        }
+        assertThatThrownBy(() -> aiSettings.testConnection(admin, cfg))
+                .isInstanceOf(DomainValidationException.class)
+                .hasMessageContaining("maksimal 5");
+
+        aiSettings.clearConfig(admin);
+        assertThat(inMemoryStore.load()).isEmpty();
     }
 }

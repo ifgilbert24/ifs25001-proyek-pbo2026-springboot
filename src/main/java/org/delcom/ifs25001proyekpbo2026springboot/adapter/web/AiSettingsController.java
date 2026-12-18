@@ -18,6 +18,8 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @RequestMapping("/pengaturan-ai")
 public class AiSettingsController {
     private static final String REDIRECT_SETTINGS = "redirect:/pengaturan-ai";
+    private static final String FLASH_SUCCESS = "toastSuccess";
+    private static final String FLASH_ERROR = "toastError";
 
     private final AiSettingsUseCase aiSettingsUseCase;
     private final SatiProperties properties;
@@ -54,9 +56,9 @@ public class AiSettingsController {
                     properties.getAiKey()
             );
             properties.applyDbAiConfig(saved.endpoint(), saved.apiKey(), saved.model(), saved.vision());
-            ra.addFlashAttribute("toastSuccess", "Konfigurasi AI berhasil disimpan terenkripsi dan langsung aktif.");
+            ra.addFlashAttribute(FLASH_SUCCESS, "Konfigurasi AI berhasil disimpan terenkripsi dan langsung aktif.");
         } catch (DomainValidationException ex) {
-            ra.addFlashAttribute("toastError", ex.getMessage());
+            ra.addFlashAttribute(FLASH_ERROR, ex.getMessage());
         }
         return REDIRECT_SETTINGS;
     }
@@ -66,7 +68,7 @@ public class AiSettingsController {
         SatiPrincipal principal = (SatiPrincipal) authentication.getPrincipal();
         aiSettingsUseCase.clearConfig(principal.toDomainUser());
         properties.applyDbAiConfig("", "", "", false);
-        ra.addFlashAttribute("toastSuccess", "Konfigurasi AI yang tersimpan di basis data telah dihapus.");
+        ra.addFlashAttribute(FLASH_SUCCESS, "Konfigurasi AI yang tersimpan di basis data telah dihapus.");
         return REDIRECT_SETTINGS;
     }
 
@@ -75,9 +77,9 @@ public class AiSettingsController {
         SatiPrincipal principal = (SatiPrincipal) authentication.getPrincipal();
         try {
             AiSettingsUseCase.AiTestResult result = aiSettingsUseCase.testConnection(principal.toDomainUser(), snapshot());
-            ra.addFlashAttribute(result.success() ? "toastSuccess" : "toastError", result.message());
+            ra.addFlashAttribute(result.success() ? FLASH_SUCCESS : FLASH_ERROR, result.message());
         } catch (DomainValidationException ex) {
-            ra.addFlashAttribute("toastError", ex.getMessage());
+            ra.addFlashAttribute(FLASH_ERROR, ex.getMessage());
         }
         return REDIRECT_SETTINGS;
     }

@@ -31,7 +31,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Random;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -470,12 +469,12 @@ public class MasterDataUseCase {
 
             User student = userRepository.findByUsername("ifs25001").orElse(null);
             if (student != null) {
-                Random rnd = new Random(42);
-                for (String code : List.of("IF101", "IF102", "IF201", "IF202")) {
-                    Course c = seededCourses.get(code);
-                    Enrollment e = Enrollment.taken(student.id(), c.id())
-                            .withScores(65 + rnd.nextInt(34), 55 + rnd.nextInt(43), 50 + rnd.nextInt(48), "system");
-                    enrollmentRepository.save(e);
+                int[][] sampleScores = {{82, 78, 86}, {76, 80, 84}, {88, 85, 90}, {74, 72, 79}};
+                List<String> gradedCodes = List.of("IF101", "IF102", "IF201", "IF202");
+                for (int i = 0; i < gradedCodes.size(); i++) {
+                    Course c = seededCourses.get(gradedCodes.get(i));
+                    int[] s = sampleScores[i];
+                    enrollmentRepository.save(Enrollment.taken(student.id(), c.id()).withScores(s[0], s[1], s[2], "system"));
                 }
                 for (String code : List.of("IF301", "IF302", "IF303")) {
                     Course c = seededCourses.get(code);
