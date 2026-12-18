@@ -13,12 +13,15 @@ import java.util.Optional;
 
 @Repository
 public class JdbcCourseRepository implements CourseRepository {
+    private static final String COL_CREDITS = "credits";
+    private static final String COL_SEMESTER = "semester";
+
     private static final RowMapper<Course> MAPPER = (rs, rowNum) -> new Course(
             rs.getLong("id"),
             rs.getString("code"),
             rs.getString("name"),
-            rs.getInt("credits"),
-            rs.getInt("semester"),
+            rs.getInt(COL_CREDITS),
+            rs.getInt(COL_SEMESTER),
             rs.getLong("lecturer_user_id")
     );
 
@@ -37,8 +40,8 @@ public class JdbcCourseRepository implements CourseRepository {
                 """)
                 .param("code", course.code())
                 .param("name", course.name())
-                .param("credits", course.credits())
-                .param("semester", course.semester())
+                .param(COL_CREDITS, course.credits())
+                .param(COL_SEMESTER, course.semester())
                 .param("lecturerId", course.lecturerUserId())
                 .update(keyHolder, "id");
         Number key = keyHolder.getKey();
@@ -61,8 +64,8 @@ public class JdbcCourseRepository implements CourseRepository {
                 """)
                 .param("code", course.code())
                 .param("name", course.name())
-                .param("credits", course.credits())
-                .param("semester", course.semester())
+                .param(COL_CREDITS, course.credits())
+                .param(COL_SEMESTER, course.semester())
                 .param("lecturerId", course.lecturerUserId())
                 .param("id", course.id())
                 .update();

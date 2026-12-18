@@ -19,6 +19,7 @@ import java.util.Map;
 public class JdbcAuditLogRepository implements AuditLogRepository {
     private static final String COL_ACTION = "action";
     private static final String COL_ACTOR_USERNAME = "actor_username";
+    private static final String PARAM_LIMIT = "limit";
 
     private static final RowMapper<AuditLog> AUDIT_MAPPER = (rs, rowNum) -> {
         Timestamp ts = rs.getTimestamp("created_at");
@@ -78,7 +79,7 @@ public class JdbcAuditLogRepository implements AuditLogRepository {
                 ORDER BY created_at DESC, id DESC
                 LIMIT :limit
                 """)
-                .param("limit", limit)
+                .param(PARAM_LIMIT, limit)
                 .query(AUDIT_MAPPER)
                 .list();
     }
@@ -93,7 +94,7 @@ public class JdbcAuditLogRepository implements AuditLogRepository {
                 LIMIT :limit
                 """)
                 .param("username", username)
-                .param("limit", limit)
+                .param(PARAM_LIMIT, limit)
                 .query(AUDIT_MAPPER)
                 .list();
     }
@@ -102,7 +103,7 @@ public class JdbcAuditLogRepository implements AuditLogRepository {
     public List<AuditLog> search(String action, String actor, Instant from, Instant to, int limit, int offset) {
         Map<String, Object> params = new LinkedHashMap<>();
         String where = buildWhere(action, actor, from, to, params);
-        params.put("limit", limit);
+        params.put(PARAM_LIMIT, limit);
         params.put("offset", offset);
 
         String sql = "SELECT id, action, actor_username, actor_role, entity_type, entity_id, detail, created_at FROM audit_logs"

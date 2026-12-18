@@ -43,15 +43,23 @@ class StudySuggestionAndAssistantUseCaseTest {
         repos = new InMemoryRepos();
         authUseCase = new AuthUseCase(repos.users, repos.students, repos.lecturers, repos.audit, repos.hasher, repos.tx);
         masterDataUseCase = new MasterDataUseCase(
-                repos.users, repos.students, repos.lecturers, repos.courses,
-                repos.schedules, repos.enrollments, repos.audit, repos.hasher, repos.tx
+                new MasterDataUseCase.MasterStores(
+                        repos.users, repos.students, repos.lecturers, repos.courses, repos.schedules
+                ),
+                new MasterDataUseCase.MasterServices(
+                        repos.enrollments, repos.audit, repos.hasher, repos.tx
+                )
         );
         enrollmentUseCase = new EnrollmentUseCase(
                 repos.enrollments, repos.courses, repos.schedules, repos.users, repos.audit, repos.tx
         );
         dashboardUseCase = new DashboardUseCase(
-                repos.users, repos.students, repos.lecturers, repos.courses, repos.schedules,
-                repos.enrollments, repos.materials, repos.assignments, repos.submissions, repos.audit
+                new DashboardUseCase.AcademicStores(
+                        repos.users, repos.students, repos.lecturers, repos.courses, repos.schedules
+                ),
+                new DashboardUseCase.ActivityStores(
+                        repos.enrollments, repos.materials, repos.assignments, repos.submissions, repos.audit
+                )
         );
         authUseCase.seedDefaultUsers("admin", "admin", false, "1234");
         admin = repos.users.findByUsername("admin").orElseThrow();
@@ -90,8 +98,12 @@ class StudySuggestionAndAssistantUseCaseTest {
         };
 
         StudySuggestionUseCase uc = new StudySuggestionUseCase(
-                repos.accessPolicy(), repos.materials, repos.assignments, repos.enrollments,
-                repos.suggestions, fakeAi, repos.audit, Runnable::run
+                new StudySuggestionUseCase.SuggestionStores(
+                        repos.materials, repos.assignments, repos.enrollments, repos.suggestions
+                ),
+                new StudySuggestionUseCase.SuggestionServices(
+                        repos.accessPolicy(), fakeAi, repos.audit, Runnable::run
+                )
         );
 
         // Non-student or unenrolled student rejected
@@ -237,6 +249,27 @@ class StudySuggestionAndAssistantUseCaseTest {
         assertThatThrownBy(() -> aiSettings.testConnection(admin, cfg))
                 .isInstanceOf(DomainValidationException.class)
                 .hasMessageContaining("maksimal 5");
+    }
+
+    @Test
+    void academicAssistantAndDashboardCoverLecturerAndAdminBranches() {
+        repos.assignments.save(new org.delcom.ifs25001proyekpbo2026springboot.domain.model.Assignment(
+                null, course1.id(), "Tugas Tanpa Rubrik", "Kerjakan", java.time.LocalDate.now().plusDays(3),
+                "", null, null, Instant.now()
+        ));
+        AcademicAssistantUseCase assistant = new AcademicAssistantUseCase(
+                dashboardUseCase, repos.audit, req -> Optional.empty(), () -> false
+        );
+
+        AiAnswer lecSched = assistant.ask(lecturer, "Apa jadwal mengajar hari ini?");
+        AiAnswer lecTask = assistant.ask(lecturer, "Bagaimana status tugas?");
+        AiAnswer lecSummary = assistant.ask(lecturer, "Ringkasan kelas saya?");
+        AiAnswer admSummary = assistant.ask(admin, "Ringkasan sistem?");
+
+        assertThat(lecSched.answer()).contains("jadwal");
+        assertThat(lecTask.answer()).contains("Draf AI");
+        assertThat(lecSummary.answer()).contains("mata kuliah");
+        assertThat(admSummary.answer()).contains("mahasiswa");
     }
 
     private static final class InMemoryAiConfigStore implements AiConfigStore {

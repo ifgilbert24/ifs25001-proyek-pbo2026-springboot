@@ -28,6 +28,8 @@ import java.util.List;
 public class SubmissionController {
     private static final String ATTR_TOAST_SUCCESS = "toastSuccess";
     private static final String ATTR_TOAST_ERROR = "toastError";
+    private static final String REDIRECT_CLASS_PREFIX = "redirect:/kelas/";
+    private static final String PATH_ASSIGNMENTS = "/tugas/";
 
     private final ClassroomUseCase classroomUseCase;
     private final CourseRepository courseRepository;
@@ -65,7 +67,7 @@ public class SubmissionController {
         } catch (DomainValidationException | ForbiddenActionException ex) {
             ra.addFlashAttribute(ATTR_TOAST_ERROR, ex.getMessage());
         }
-        return "redirect:/kelas/" + courseId + "?tab=tugas";
+        return REDIRECT_CLASS_PREFIX + courseId + "?tab=tugas";
     }
 
     @GetMapping("/pengumpulan")
@@ -122,7 +124,7 @@ public class SubmissionController {
         } catch (DomainValidationException | ForbiddenActionException ex) {
             ra.addFlashAttribute(ATTR_TOAST_ERROR, ex.getMessage());
         }
-        return "redirect:/kelas/" + courseId + "/tugas/" + assignmentId + "/pengumpulan/" + submissionId;
+        return REDIRECT_CLASS_PREFIX + courseId + PATH_ASSIGNMENTS + assignmentId + "/pengumpulan/" + submissionId;
     }
 
     @PostMapping("/nilai-ai-semua")
@@ -140,7 +142,7 @@ public class SubmissionController {
         } catch (DomainValidationException | ForbiddenActionException ex) {
             ra.addFlashAttribute(ATTR_TOAST_ERROR, ex.getMessage());
         }
-        return "redirect:/kelas/" + courseId + "/tugas/" + assignmentId + "/pengumpulan";
+        return REDIRECT_CLASS_PREFIX + courseId + PATH_ASSIGNMENTS + assignmentId + "/pengumpulan";
     }
 
     @PostMapping("/pengumpulan/{submissionId}/setujui")
@@ -155,17 +157,20 @@ public class SubmissionController {
     ) {
         SatiPrincipal principal = (SatiPrincipal) authentication.getPrincipal();
         try {
-            double numericScore;
-            try {
-                numericScore = Double.parseDouble(score.trim().replace(',', '.'));
-            } catch (NumberFormatException ex) {
-                throw new DomainValidationException("Skor harus berupa angka 0 sampai 100.");
-            }
+            double numericScore = parseNumericScore(score);
             classroomUseCase.approveGrade(principal.toDomainUser(), submissionId, numericScore, feedback);
             ra.addFlashAttribute(ATTR_TOAST_SUCCESS, "Nilai tugas berhasil disetujui.");
         } catch (DomainValidationException | ForbiddenActionException ex) {
             ra.addFlashAttribute(ATTR_TOAST_ERROR, ex.getMessage());
         }
-        return "redirect:/kelas/" + courseId + "/tugas/" + assignmentId + "/pengumpulan/" + submissionId;
+        return REDIRECT_CLASS_PREFIX + courseId + PATH_ASSIGNMENTS + assignmentId + "/pengumpulan/" + submissionId;
+    }
+
+    private static double parseNumericScore(String score) {
+        try {
+            return Double.parseDouble(score.trim().replace(',', '.'));
+        } catch (NumberFormatException ex) {
+            throw new DomainValidationException("Skor harus berupa angka 0 sampai 100.");
+        }
     }
 }

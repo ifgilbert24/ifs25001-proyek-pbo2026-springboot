@@ -453,11 +453,15 @@ class InMemoryRepos {
         }
         @Override public Path resolve(String storageKey) { return tempRoot.resolve(storageKey); }
         @Override public void delete(String storageKey) {
-            try { Files.deleteIfExists(tempRoot.resolve(storageKey)); } catch (IOException ignored) { }
+            try {
+                Files.deleteIfExists(tempRoot.resolve(storageKey));
+            } catch (IOException ignored) {
+                // Best-effort cleanup in test storage
+            }
         }
         private StoredFile store(String dir, String name, InputStream in) {
             try {
-                Path folder = Files.createDirectories(tempRoot.resolve(dir));
+                Files.createDirectories(tempRoot.resolve(dir));
                 String key = dir + "/" + seq.getAndIncrement() + "_" + name;
                 Files.copy(in, tempRoot.resolve(key), StandardCopyOption.REPLACE_EXISTING);
                 return new StoredFile(name, key);

@@ -18,6 +18,10 @@ import java.util.Optional;
 
 @Repository
 public class JdbcEnrollmentRepository implements EnrollmentRepository {
+    private static final String COL_GRADED = "graded";
+    private static final String PARAM_STUDENT_ID = "studentId";
+    private static final String PARAM_COURSE_ID = "courseId";
+
     private static final String SELECT_COLS = """
             SELECT id, student_user_id, course_id, assignment_score, midterm_score, final_exam_score,
                    graded, enrolled_at, graded_at, graded_by
@@ -37,7 +41,7 @@ public class JdbcEnrollmentRepository implements EnrollmentRepository {
                 a != null ? a.doubleValue() : null,
                 m != null ? m.doubleValue() : null,
                 f != null ? f.doubleValue() : null,
-                rs.getBoolean("graded"),
+                rs.getBoolean(COL_GRADED),
                 enrolledTs != null ? enrolledTs.toInstant() : Instant.now(),
                 gradedTs != null ? gradedTs.toInstant() : null,
                 rs.getString("graded_by")
@@ -63,12 +67,12 @@ public class JdbcEnrollmentRepository implements EnrollmentRepository {
                     :graded, :enrolledAt, :gradedAt, :gradedBy
                 )
                 """)
-                .param("studentId", e.studentUserId())
-                .param("courseId", e.courseId())
+                .param(PARAM_STUDENT_ID, e.studentUserId())
+                .param(PARAM_COURSE_ID, e.courseId())
                 .param("assignmentScore", e.assignmentScore())
                 .param("midtermScore", e.midtermScore())
                 .param("finalExamScore", e.finalExamScore())
-                .param("graded", e.graded())
+                .param(COL_GRADED, e.graded())
                 .param("enrolledAt", Timestamp.from(e.enrolledAt()))
                 .param("gradedAt", e.gradedAt() != null ? Timestamp.from(e.gradedAt()) : null)
                 .param("gradedBy", e.gradedBy())
@@ -103,11 +107,11 @@ public class JdbcEnrollmentRepository implements EnrollmentRepository {
                 .param("assignmentScore", e.assignmentScore())
                 .param("midtermScore", e.midtermScore())
                 .param("finalExamScore", e.finalExamScore())
-                .param("graded", e.graded())
+                .param(COL_GRADED, e.graded())
                 .param("gradedAt", e.gradedAt() != null ? Timestamp.from(e.gradedAt()) : null)
                 .param("gradedBy", e.gradedBy())
-                .param("studentId", e.studentUserId())
-                .param("courseId", e.courseId())
+                .param(PARAM_STUDENT_ID, e.studentUserId())
+                .param(PARAM_COURSE_ID, e.courseId())
                 .update();
         return e;
     }
@@ -115,8 +119,8 @@ public class JdbcEnrollmentRepository implements EnrollmentRepository {
     @Override
     public Optional<Enrollment> find(Long studentUserId, Long courseId) {
         return jdbcClient.sql(SELECT_COLS + " WHERE student_user_id = :studentId AND course_id = :courseId")
-                .param("studentId", studentUserId)
-                .param("courseId", courseId)
+                .param(PARAM_STUDENT_ID, studentUserId)
+                .param(PARAM_COURSE_ID, courseId)
                 .query(MAPPER)
                 .optional();
     }
@@ -124,7 +128,7 @@ public class JdbcEnrollmentRepository implements EnrollmentRepository {
     @Override
     public List<Enrollment> findByStudent(Long studentUserId) {
         return jdbcClient.sql(SELECT_COLS + " WHERE student_user_id = :studentId ORDER BY id ASC")
-                .param("studentId", studentUserId)
+                .param(PARAM_STUDENT_ID, studentUserId)
                 .query(MAPPER)
                 .list();
     }
@@ -132,7 +136,7 @@ public class JdbcEnrollmentRepository implements EnrollmentRepository {
     @Override
     public List<Enrollment> findByCourse(Long courseId) {
         return jdbcClient.sql(SELECT_COLS + " WHERE course_id = :courseId ORDER BY id ASC")
-                .param("courseId", courseId)
+                .param(PARAM_COURSE_ID, courseId)
                 .query(MAPPER)
                 .list();
     }
@@ -147,18 +151,21 @@ public class JdbcEnrollmentRepository implements EnrollmentRepository {
     @Override
     public Map<Long, Long> countByCourseIds() {
         Map<Long, Long> counts = new LinkedHashMap<>();
-        jdbcClient.sql("SELECT course_id, COUNT(*) AS cnt FROM enrollments GROUP BY course_id")
-                .query(rs -> {
-                    counts.put(rs.getLong("course_id"), rs.getLong("cnt"));
-                });
+        List<Map.Entry<Long, Long>> rows = jdbcClient
+                .sql("SELECT course_id, COUNT(*) AS cnt FROM enrollments GROUP BY course_id")
+                .query((rs, rowNum) -> Map.entry(rs.getLong("course_id"), rs.getLong("cnt")))
+                .list();
+        for (Map.Entry<Long, Long> row : rows) {
+            counts.put(row.getKey(), row.getValue());
+        }
         return counts;
     }
 
     @Override
     public void delete(Long studentUserId, Long courseId) {
         jdbcClient.sql("DELETE FROM enrollments WHERE student_user_id = :studentId AND course_id = :courseId")
-                .param("studentId", studentUserId)
-                .param("courseId", courseId)
+                .param(PARAM_STUDENT_ID, studentUserId)
+                .param(PARAM_COURSE_ID, courseId)
                 .update();
     }
 }

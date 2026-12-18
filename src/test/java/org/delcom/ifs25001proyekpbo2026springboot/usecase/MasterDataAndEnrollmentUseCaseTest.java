@@ -28,8 +28,12 @@ class MasterDataAndEnrollmentUseCaseTest {
         repos = new InMemoryRepos();
         authUseCase = new AuthUseCase(repos.users, repos.students, repos.lecturers, repos.audit, repos.hasher, repos.tx);
         masterDataUseCase = new MasterDataUseCase(
-                repos.users, repos.students, repos.lecturers, repos.courses,
-                repos.schedules, repos.enrollments, repos.audit, repos.hasher, repos.tx
+                new MasterDataUseCase.MasterStores(
+                        repos.users, repos.students, repos.lecturers, repos.courses, repos.schedules
+                ),
+                new MasterDataUseCase.MasterServices(
+                        repos.enrollments, repos.audit, repos.hasher, repos.tx
+                )
         );
         enrollmentUseCase = new EnrollmentUseCase(
                 repos.enrollments, repos.courses, repos.schedules, repos.users, repos.audit, repos.tx

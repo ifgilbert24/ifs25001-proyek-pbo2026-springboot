@@ -164,7 +164,7 @@ public class GradingUseCase {
         }
         Course course = accessPolicy.check(actor, courseId);
         Student student = studentRepository.findByUserId(studentUserId)
-                .orElseThrow(() -> new ResourceNotFoundException("Mahasiswa tidak ditemukan."));
+                .orElseThrow(() -> new ResourceNotFoundException(MSG_STUDENT_NOT_FOUND));
 
         Enrollment existing = enrollmentRepository.find(studentUserId, courseId).orElse(null);
         if (existing == null && actor.role() == Role.DOSEN) {
@@ -193,7 +193,7 @@ public class GradingUseCase {
         }
         Course course = accessPolicy.check(actor, courseId);
         Student student = studentRepository.findByUserId(studentUserId)
-                .orElseThrow(() -> new ResourceNotFoundException("Mahasiswa tidak ditemukan."));
+                .orElseThrow(() -> new ResourceNotFoundException(MSG_STUDENT_NOT_FOUND));
         Enrollment existing = enrollmentRepository.find(studentUserId, courseId)
                 .orElseThrow(() -> new ResourceNotFoundException("Data KRS mahasiswa tidak ditemukan."));
 
@@ -239,13 +239,13 @@ public class GradingUseCase {
     public Transcript transcript(User actor, Long targetStudentUserId) {
         Long resolvedStudentId = actor.role() == Role.MAHASISWA ? actor.id() : targetStudentUserId;
         if (resolvedStudentId == null) {
-            throw new ResourceNotFoundException("Mahasiswa tidak ditemukan.");
+            throw new ResourceNotFoundException(MSG_STUDENT_NOT_FOUND);
         }
         if (actor.role() == Role.MAHASISWA && !Objects.equals(actor.id(), resolvedStudentId)) {
             throw new ForbiddenActionException("Anda tidak berhak melihat transkrip mahasiswa lain.");
         }
         User studentUser = userRepository.findById(resolvedStudentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Mahasiswa tidak ditemukan."));
+                .orElseThrow(() -> new ResourceNotFoundException(MSG_STUDENT_NOT_FOUND));
         Student student = studentRepository.findByUserId(resolvedStudentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Data mahasiswa tidak ditemukan."));
 
@@ -312,24 +312,34 @@ public class GradingUseCase {
         sb.append("NIM;Nama;Semester;Kode;Mata Kuliah;SKS;Tugas;UTS;UAS;Nilai Akhir;Huruf;Bobot\r\n");
         for (SemesterBlock block : t.semesters()) {
             for (TranscriptRow row : block.rows()) {
-                Enrollment e = row.enrollment();
-                Course c = row.course();
-                sb.append(csvCell(t.student().nim())).append(';')
-                        .append(csvCell(t.studentUser().displayName())).append(';')
-                        .append(c.semester()).append(';')
-                        .append(csvCell(c.code())).append(';')
-                        .append(csvCell(c.name())).append(';')
-                        .append(c.credits()).append(';')
-                        .append(e.graded() ? String.format("%.1f", e.assignmentScore()) : "-").append(';')
-                        .append(e.graded() ? String.format("%.1f", e.midtermScore()) : "-").append(';')
-                        .append(e.graded() ? String.format("%.1f", e.finalExamScore()) : "-").append(';')
-                        .append(e.graded() ? String.format("%.2f", row.finalScore()) : "-").append(';')
-                        .append(row.grade() != null ? row.grade().letter() : "-").append(';')
-                        .append(row.grade() != null ? String.format("%.1f", row.grade().weight()) : "-")
-                        .append("\r\n");
+                appendCsvRow(sb, t, row);
             }
         }
         return sb.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static final String MSG_STUDENT_NOT_FOUND = "Mahasiswa tidak ditemukan.";
+
+    private static void appendCsvRow(StringBuilder sb, Transcript t, TranscriptRow row) {
+        Enrollment e = row.enrollment();
+        Course c = row.course();
+        sb.append(csvCell(t.student().nim())).append(';')
+                .append(csvCell(t.studentUser().displayName())).append(';')
+                .append(c.semester()).append(';')
+                .append(csvCell(c.code())).append(';')
+                .append(csvCell(c.name())).append(';')
+                .append(c.credits()).append(';')
+                .append(formatScore(e.graded(), e.assignmentScore(), "%.1f")).append(';')
+                .append(formatScore(e.graded(), e.midtermScore(), "%.1f")).append(';')
+                .append(formatScore(e.graded(), e.finalExamScore(), "%.1f")).append(';')
+                .append(formatScore(e.graded(), row.finalScore(), "%.2f")).append(';')
+                .append(row.grade() != null ? row.grade().letter() : "-").append(';')
+                .append(formatScore(row.grade() != null, row.grade() != null ? row.grade().weight() : null, "%.1f"))
+                .append("\r\n");
+    }
+
+    private static String formatScore(boolean present, Double value, String pattern) {
+        return (present && value != null) ? String.format(pattern, value) : "-";
     }
 
     public static String csvCell(String raw) {

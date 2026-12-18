@@ -5,7 +5,6 @@ import org.delcom.ifs25001proyekpbo2026springboot.domain.model.Course;
 import org.delcom.ifs25001proyekpbo2026springboot.domain.model.DashboardSummary;
 import org.delcom.ifs25001proyekpbo2026springboot.domain.model.Enrollment;
 import org.delcom.ifs25001proyekpbo2026springboot.domain.model.Lecturer;
-import org.delcom.ifs25001proyekpbo2026springboot.domain.model.Material;
 import org.delcom.ifs25001proyekpbo2026springboot.domain.model.Role;
 import org.delcom.ifs25001proyekpbo2026springboot.domain.model.Schedule;
 import org.delcom.ifs25001proyekpbo2026springboot.domain.model.Student;
@@ -39,6 +38,24 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 public class DashboardUseCase {
+    public record AcademicStores(
+            UserRepository users,
+            StudentRepository students,
+            LecturerRepository lecturers,
+            CourseRepository courses,
+            ScheduleRepository schedules
+    ) {
+    }
+
+    public record ActivityStores(
+            EnrollmentRepository enrollments,
+            MaterialRepository materials,
+            AssignmentRepository assignments,
+            SubmissionRepository submissions,
+            AuditLogRepository audit
+    ) {
+    }
+
     private static final Duration CACHE_TTL = Duration.ofSeconds(30);
     private static final ZoneId JAKARTA_ZONE = ZoneId.of("Asia/Jakarta");
 
@@ -57,28 +74,17 @@ public class DashboardUseCase {
     private final AuditLogRepository auditLogRepository;
     private final ConcurrentHashMap<String, CachedSummary> cache = new ConcurrentHashMap<>();
 
-    public DashboardUseCase(
-            UserRepository userRepository,
-            StudentRepository studentRepository,
-            LecturerRepository lecturerRepository,
-            CourseRepository courseRepository,
-            ScheduleRepository scheduleRepository,
-            EnrollmentRepository enrollmentRepository,
-            MaterialRepository materialRepository,
-            AssignmentRepository assignmentRepository,
-            SubmissionRepository submissionRepository,
-            AuditLogRepository auditLogRepository
-    ) {
-        this.userRepository = Objects.requireNonNull(userRepository);
-        this.studentRepository = Objects.requireNonNull(studentRepository);
-        this.lecturerRepository = Objects.requireNonNull(lecturerRepository);
-        this.courseRepository = Objects.requireNonNull(courseRepository);
-        this.scheduleRepository = Objects.requireNonNull(scheduleRepository);
-        this.enrollmentRepository = Objects.requireNonNull(enrollmentRepository);
-        this.materialRepository = Objects.requireNonNull(materialRepository);
-        this.assignmentRepository = Objects.requireNonNull(assignmentRepository);
-        this.submissionRepository = Objects.requireNonNull(submissionRepository);
-        this.auditLogRepository = Objects.requireNonNull(auditLogRepository);
+    public DashboardUseCase(AcademicStores academic, ActivityStores activity) {
+        this.userRepository = Objects.requireNonNull(academic.users());
+        this.studentRepository = Objects.requireNonNull(academic.students());
+        this.lecturerRepository = Objects.requireNonNull(academic.lecturers());
+        this.courseRepository = Objects.requireNonNull(academic.courses());
+        this.scheduleRepository = Objects.requireNonNull(academic.schedules());
+        this.enrollmentRepository = Objects.requireNonNull(activity.enrollments());
+        this.materialRepository = Objects.requireNonNull(activity.materials());
+        this.assignmentRepository = Objects.requireNonNull(activity.assignments());
+        this.submissionRepository = Objects.requireNonNull(activity.submissions());
+        this.auditLogRepository = Objects.requireNonNull(activity.audit());
     }
 
     public DashboardSummary getDashboard(User actor, boolean forceRefresh) {
@@ -213,23 +219,47 @@ public class DashboardUseCase {
         Map<Long, Assignment> assignmentsById = assignments.stream().collect(Collectors.toMap(Assignment::id, a -> a));
 
         List<Submission> recentSubs = submissionRepository.findRecentForLecturer(actor.id(), 10);
+        List<DashboardSummary.PendingCheckItem> needsCheck = buildLecturerPendingChecks(
+                recentSubs, assignments, assignmentsById, userNames
+        );
+
+        int todayDow = todayDayOfWeek(today.getDayOfWeek());
+        List<DashboardSummary.TodayScheduleItem> todaySchedules = buildLecturerTodaySchedules(
+                taughtIds, todayDow, taughtById, actor.displayName()
+        );
+
+        List<Enrollment> taughtEnrollments = enrollmentRepository.findAll().stream()
+                .filter(e -> taughtById.containsKey(e.courseId()))
+                .toList();
+
+        List<DashboardSummary.RecentSubmissionItem> recentSubmissionItems = buildRecentSubmissionItems(
+                recentSubs, assignmentsById, taughtById, userNames
+        );
+
+        return new DashboardSummary.LecturerDashboard(
+                lecturer,
+                taughtCourses.size(),
+                totalParticipants,
+                pendingApproval,
+                activeAssignments,
+                needsCheck,
+                todaySchedules,
+                GradeCalculator.gradeDistribution(taughtEnrollments),
+                recentSubmissionItems
+        );
+    }
+
+    private static List<DashboardSummary.PendingCheckItem> buildLecturerPendingChecks(
+            List<Submission> recentSubs,
+            List<Assignment> assignments,
+            Map<Long, Assignment> assignmentsById,
+            Map<Long, String> userNames
+    ) {
         List<DashboardSummary.PendingCheckItem> needsCheck = new ArrayList<>();
         for (Submission s : recentSubs) {
-            if (s.status() == SubmissionStatus.DRAFT_AI || s.status() == SubmissionStatus.GAGAL) {
-                Assignment a = assignmentsById.get(s.assignmentId());
-                if (a != null) {
-                    needsCheck.add(new DashboardSummary.PendingCheckItem(
-                            a.courseId(),
-                            a.id(),
-                            s.id(),
-                            a.title() + " (" + userNames.getOrDefault(s.studentUserId(), "-") + ")",
-                            s.status() == SubmissionStatus.DRAFT_AI
-                                    ? "Draf AI menunggu persetujuan dosen"
-                                    : "Penilaian AI gagal, perlu nilai manual",
-                            s.status() == SubmissionStatus.DRAFT_AI ? "info" : "danger",
-                            s.status().label()
-                    ));
-                }
+            DashboardSummary.PendingCheckItem item = toPendingCheckItem(s, assignmentsById.get(s.assignmentId()), userNames);
+            if (item != null) {
+                needsCheck.add(item);
             }
         }
         for (Assignment a : assignments) {
@@ -242,9 +272,36 @@ public class DashboardUseCase {
                 ));
             }
         }
+        return needsCheck;
+    }
 
-        int todayDow = todayDayOfWeek(today.getDayOfWeek());
-        List<DashboardSummary.TodayScheduleItem> todaySchedules = scheduleRepository.findByCourseIds(taughtIds).stream()
+    private static DashboardSummary.PendingCheckItem toPendingCheckItem(
+            Submission s,
+            Assignment a,
+            Map<Long, String> userNames
+    ) {
+        if (a == null || (s.status() != SubmissionStatus.DRAFT_AI && s.status() != SubmissionStatus.GAGAL)) {
+            return null;
+        }
+        boolean isDraft = s.status() == SubmissionStatus.DRAFT_AI;
+        return new DashboardSummary.PendingCheckItem(
+                a.courseId(),
+                a.id(),
+                s.id(),
+                a.title() + " (" + userNames.getOrDefault(s.studentUserId(), "-") + ")",
+                isDraft ? "Draf AI menunggu persetujuan dosen" : "Penilaian AI gagal, perlu nilai manual",
+                isDraft ? "info" : "danger",
+                s.status().label()
+        );
+    }
+
+    private List<DashboardSummary.TodayScheduleItem> buildLecturerTodaySchedules(
+            List<Long> taughtIds,
+            int todayDow,
+            Map<Long, Course> taughtById,
+            String lecturerName
+    ) {
+        return scheduleRepository.findByCourseIds(taughtIds).stream()
                 .filter(s -> s.dayOfWeek() == todayDow)
                 .map(s -> {
                     Course c = taughtById.get(s.courseId());
@@ -254,16 +311,19 @@ public class DashboardUseCase {
                             s.startTime(),
                             s.endTime(),
                             s.room(),
-                            actor.displayName()
+                            lecturerName
                     );
                 })
                 .toList();
+    }
 
-        List<Enrollment> taughtEnrollments = enrollmentRepository.findAll().stream()
-                .filter(e -> taughtById.containsKey(e.courseId()))
-                .toList();
-
-        List<DashboardSummary.RecentSubmissionItem> recentSubmissionItems = recentSubs.stream()
+    private static List<DashboardSummary.RecentSubmissionItem> buildRecentSubmissionItems(
+            List<Submission> recentSubs,
+            Map<Long, Assignment> assignmentsById,
+            Map<Long, Course> taughtById,
+            Map<Long, String> userNames
+    ) {
+        return recentSubs.stream()
                 .limit(6)
                 .map(s -> {
                     Assignment a = assignmentsById.get(s.assignmentId());
@@ -280,18 +340,6 @@ public class DashboardUseCase {
                     );
                 })
                 .toList();
-
-        return new DashboardSummary.LecturerDashboard(
-                lecturer,
-                taughtCourses.size(),
-                totalParticipants,
-                pendingApproval,
-                activeAssignments,
-                needsCheck,
-                todaySchedules,
-                GradeCalculator.gradeDistribution(taughtEnrollments),
-                recentSubmissionItems
-        );
     }
 
     private DashboardSummary.AdminDashboard buildAdminDashboard() {

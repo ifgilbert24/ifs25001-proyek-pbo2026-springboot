@@ -19,6 +19,9 @@ import java.util.Optional;
 
 @Repository
 public class JdbcSubmissionRepository implements SubmissionRepository {
+    private static final String COL_ATTEMPT = "attempt";
+    private static final String COL_STATUS = "status";
+
     private static final String SELECT_COLS = """
             SELECT id, assignment_id, student_user_id, file_original_name, file_key,
                    submitted_at, attempt, status, ai_score, ai_confidence, ai_breakdown,
@@ -40,8 +43,8 @@ public class JdbcSubmissionRepository implements SubmissionRepository {
                 rs.getString("file_original_name"),
                 rs.getString("file_key"),
                 subTs != null ? subTs.toInstant() : Instant.now(),
-                rs.getInt("attempt"),
-                SubmissionStatus.valueOf(rs.getString("status")),
+                rs.getInt(COL_ATTEMPT),
+                SubmissionStatus.valueOf(rs.getString(COL_STATUS)),
                 aiScore != null ? aiScore.doubleValue() : null,
                 rs.getString("ai_confidence"),
                 rs.getString("ai_breakdown"),
@@ -150,7 +153,7 @@ public class JdbcSubmissionRepository implements SubmissionRepository {
                     .param("fileName", file.originalName())
                     .param("fileKey", file.storageKey())
                     .param("now", Timestamp.from(now))
-                    .param("status", initialStatus.name())
+                    .param(COL_STATUS, initialStatus.name())
                     .param("id", existing.get().id())
                     .update();
             return findById(existing.get().id()).orElseThrow();
@@ -169,7 +172,7 @@ public class JdbcSubmissionRepository implements SubmissionRepository {
                 .param("fileName", file.originalName())
                 .param("fileKey", file.storageKey())
                 .param("now", Timestamp.from(now))
-                .param("status", initialStatus.name())
+                .param(COL_STATUS, initialStatus.name())
                 .update(keyHolder, "id");
         Number key = keyHolder.getKey();
         return findById(key != null ? key.longValue() : null).orElseThrow();
@@ -194,14 +197,19 @@ public class JdbcSubmissionRepository implements SubmissionRepository {
                 .param("feedback", result.feedback())
                 .param("now", Timestamp.from(Instant.now()))
                 .param("id", id)
-                .param("attempt", attempt)
+                .param(COL_ATTEMPT, attempt)
                 .update();
         return updated > 0;
     }
 
     @Override
     public boolean markAiFailed(Long id, int attempt, String note) {
-        String safeNote = note == null ? "Penilaian AI gagal." : (note.length() > 500 ? note.substring(0, 497) + "..." : note);
+        String safeNote;
+        if (note == null) {
+            safeNote = "Penilaian AI gagal.";
+        } else {
+            safeNote = note.length() > 500 ? note.substring(0, 497) + "..." : note;
+        }
         int updated = jdbcClient.sql("""
                 UPDATE submissions
                 SET status = 'GAGAL',
@@ -210,7 +218,7 @@ public class JdbcSubmissionRepository implements SubmissionRepository {
                 """)
                 .param("note", safeNote)
                 .param("id", id)
-                .param("attempt", attempt)
+                .param(COL_ATTEMPT, attempt)
                 .update();
         return updated > 0;
     }
@@ -250,7 +258,7 @@ public class JdbcSubmissionRepository implements SubmissionRepository {
                 JOIN courses c ON c.id = a.course_id
                 WHERE s.status = :status AND c.lecturer_user_id = :lid
                 """)
-                .param("status", status.name())
+                .param(COL_STATUS, status.name())
                 .param("lid", lecturerUserId)
                 .query(Long.class)
                 .single();
@@ -260,7 +268,7 @@ public class JdbcSubmissionRepository implements SubmissionRepository {
     @Override
     public long countByStatusAll(SubmissionStatus status) {
         Long count = jdbcClient.sql("SELECT COUNT(*) FROM submissions WHERE status = :status")
-                .param("status", status.name())
+                .param(COL_STATUS, status.name())
                 .query(Long.class)
                 .single();
         return count == null ? 0L : count;

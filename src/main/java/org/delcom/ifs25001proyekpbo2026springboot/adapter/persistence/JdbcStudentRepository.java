@@ -12,6 +12,8 @@ import java.util.Optional;
 
 @Repository
 public class JdbcStudentRepository implements StudentRepository {
+    private static final String PARAM_ADVISOR_ID = "advisorId";
+
     private static final RowMapper<Student> MAPPER = (rs, rowNum) -> {
         long advisorRaw = rs.getLong("advisor_user_id");
         Long advisorId = rs.wasNull() ? null : advisorRaw;
@@ -40,7 +42,7 @@ public class JdbcStudentRepository implements StudentRepository {
                 .param("nim", student.nim())
                 .param("prodi", student.studyProgram().name())
                 .param("entryYear", student.entryYear())
-                .param("advisorId", student.advisorUserId())
+                .param(PARAM_ADVISOR_ID, student.advisorUserId())
                 .update();
         return student;
     }
@@ -58,7 +60,7 @@ public class JdbcStudentRepository implements StudentRepository {
                 .param("nim", student.nim())
                 .param("prodi", student.studyProgram().name())
                 .param("entryYear", student.entryYear())
-                .param("advisorId", student.advisorUserId())
+                .param(PARAM_ADVISOR_ID, student.advisorUserId())
                 .param("userId", student.userId())
                 .update();
         return student;
@@ -99,7 +101,7 @@ public class JdbcStudentRepository implements StudentRepository {
     @Override
     public void setAdvisor(Long studentUserId, Long advisorUserId) {
         jdbcClient.sql("UPDATE students SET advisor_user_id = :advisorId WHERE user_id = :studentId")
-                .param("advisorId", advisorUserId)
+                .param(PARAM_ADVISOR_ID, advisorUserId)
                 .param("studentId", studentUserId)
                 .update();
     }

@@ -11,10 +11,13 @@ import java.util.Optional;
 
 @Repository
 public class JdbcLecturerRepository implements LecturerRepository {
+    private static final String COL_EXPERTISE = "expertise";
+    private static final String PARAM_USER_ID = "userId";
+
     private static final RowMapper<Lecturer> MAPPER = (rs, rowNum) -> new Lecturer(
             rs.getLong("user_id"),
             rs.getString("nidn"),
-            rs.getString("expertise")
+            rs.getString(COL_EXPERTISE)
     );
 
     private final JdbcClient jdbcClient;
@@ -29,9 +32,9 @@ public class JdbcLecturerRepository implements LecturerRepository {
                 INSERT INTO lecturers (user_id, nidn, expertise)
                 VALUES (:userId, :nidn, :expertise)
                 """)
-                .param("userId", lecturer.userId())
+                .param(PARAM_USER_ID, lecturer.userId())
                 .param("nidn", lecturer.nidn())
-                .param("expertise", lecturer.expertise())
+                .param(COL_EXPERTISE, lecturer.expertise())
                 .update();
         return lecturer;
     }
@@ -45,8 +48,8 @@ public class JdbcLecturerRepository implements LecturerRepository {
                 WHERE user_id = :userId
                 """)
                 .param("nidn", lecturer.nidn())
-                .param("expertise", lecturer.expertise())
-                .param("userId", lecturer.userId())
+                .param(COL_EXPERTISE, lecturer.expertise())
+                .param(PARAM_USER_ID, lecturer.userId())
                 .update();
         return lecturer;
     }
@@ -54,7 +57,7 @@ public class JdbcLecturerRepository implements LecturerRepository {
     @Override
     public Optional<Lecturer> findByUserId(Long userId) {
         return jdbcClient.sql("SELECT user_id, nidn, expertise FROM lecturers WHERE user_id = :userId")
-                .param("userId", userId)
+                .param(PARAM_USER_ID, userId)
                 .query(MAPPER)
                 .optional();
     }

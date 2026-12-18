@@ -45,6 +45,14 @@ public class OpenAiCompatibleGateway implements AiGateway {
                 ? "gpt-4o-mini"
                 : properties.getAiModel().trim();
 
+        String jsonBody = serializePayload(model, req);
+        if (jsonBody == null) {
+            return Optional.empty();
+        }
+        return executeWithRetries(endpoint, jsonBody, Math.max(5, req.timeoutSeconds()));
+    }
+
+    private String serializePayload(String model, AiRequest req) {
         Map<String, Object> body = Map.of(
                 "model", model,
                 "temperature", req.temperature(),
@@ -54,27 +62,25 @@ public class OpenAiCompatibleGateway implements AiGateway {
                         Map.of("role", "user", KEY_CONTENT, req.userPrompt())
                 )
         );
-
-        String jsonBody;
         try {
-            jsonBody = objectMapper.writeValueAsString(body);
+            return objectMapper.writeValueAsString(body);
         } catch (Exception ex) {
             LOG.warn("Gagal menyusun payload AI: {}", ex.getMessage());
-            return Optional.empty();
+            return null;
         }
+    }
 
-        int timeoutSec = Math.max(5, req.timeoutSeconds());
+    private Optional<String> executeWithRetries(String endpoint, String jsonBody, int timeoutSec) {
         for (int attempt = 1; attempt <= 2; attempt++) {
-            try {
-                HttpRequest request = HttpRequest.newBuilder()
-                        .uri(URI.create(endpoint))
-                        .timeout(Duration.ofSeconds(timeoutSec))
-                        .header("Content-Type", "application/json")
-                        .header("Authorization", "Bearer " + properties.getAiKey().trim())
-                        .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
-                        .build();
-
-                HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(endpoint))
+                    .timeout(Duration.ofSeconds(timeoutSec))
+                    .header("Content-Type", "application/json")
+                    .header("Authorization", "Bearer " + properties.getAiKey().trim())
+                    .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
+                    .build();
+            HttpResponse<String> response = sendOnce(request, attempt);
+            if (response != null) {
                 int status = response.statusCode();
                 if (status >= 200 && status < 300) {
                     return extractContent(response.body());
@@ -83,14 +89,21 @@ public class OpenAiCompatibleGateway implements AiGateway {
                 if (status != 429 && status < 500) {
                     return Optional.empty();
                 }
-            } catch (InterruptedException ex) {
-                Thread.currentThread().interrupt();
-                return Optional.empty();
-            } catch (IOException | IllegalArgumentException ex) {
-                LOG.warn("Gagal menghubungi layanan AI (percobaan {}): {}", attempt, ex.getMessage());
             }
         }
         return Optional.empty();
+    }
+
+    private HttpResponse<String> sendOnce(HttpRequest request, int attempt) {
+        try {
+            return httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return null;
+        } catch (IOException | IllegalArgumentException ex) {
+            LOG.warn("Gagal menghubungi layanan AI (percobaan {}): {}", attempt, ex.getMessage());
+            return null;
+        }
     }
 
     private Optional<String> extractContent(String responseBody) {

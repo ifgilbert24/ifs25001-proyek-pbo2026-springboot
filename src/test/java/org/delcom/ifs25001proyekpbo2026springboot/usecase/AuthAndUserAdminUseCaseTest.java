@@ -37,7 +37,7 @@ class AuthAndUserAdminUseCaseTest {
     @Test
     void registerStudentAndLecturerValidatesPrefixesDuplicatesAndPassword() {
         Student st = authUseCase.registerStudent(
-                "ifs25009", "11S25009", "Budi", "budi@del.ac.id", "Informatika", "2025",
+                new AuthUseCase.StudentRegistration("ifs25009", "11S25009", "Budi", "budi@del.ac.id", "Informatika", "2025"),
                 "rahasia-sati-1", "rahasia-sati-1"
         );
         assertThat(st.nim()).isEqualTo("11S25009");
@@ -45,17 +45,17 @@ class AuthAndUserAdminUseCaseTest {
         assertThat(repos.users.findByUsername("ifs25009")).get().extracting(User::role).isEqualTo(Role.MAHASISWA);
 
         assertThatThrownBy(() -> authUseCase.registerStudent(
-                "xyz25010", "11S25010", "Ani", null, "Informatika", "2025",
+                new AuthUseCase.StudentRegistration("xyz25010", "11S25010", "Ani", null, "Informatika", "2025"),
                 "rahasia-sati-1", "rahasia-sati-1"
         )).isInstanceOf(DomainValidationException.class);
 
         assertThatThrownBy(() -> authUseCase.registerStudent(
-                "IFS25009", "11S25011", "Duplikat", null, "Informatika", "2025",
+                new AuthUseCase.StudentRegistration("IFS25009", "11S25011", "Duplikat", null, "Informatika", "2025"),
                 "rahasia-sati-1", "rahasia-sati-1"
         )).isInstanceOf(DuplicateUsernameException.class);
 
         assertThatThrownBy(() -> authUseCase.registerStudent(
-                "ifs25012", "11S25012", "Sandipendek", null, "Informatika", "2025",
+                new AuthUseCase.StudentRegistration("ifs25012", "11S25012", "Sandipendek", null, "Informatika", "2025"),
                 "pendek", "pendek"
         )).isInstanceOf(DomainValidationException.class);
 
@@ -115,7 +115,8 @@ class AuthAndUserAdminUseCaseTest {
     void profileSavesInfoAndAutoAssignsPersistentAdvisor() {
         authUseCase.registerLecturer("0401018801", "Dosen Satu", null, "RPL", "sandi-dosen-1", "sandi-dosen-1");
         authUseCase.registerLecturer("0401018802", "Dosen Dua", null, "AI", "sandi-dosen-2", "sandi-dosen-2");
-        Student st = authUseCase.registerStudent("ifs25001", "11S25001", "Nicolas", null, "Informatika", "2025",
+        Student st = authUseCase.registerStudent(
+                new AuthUseCase.StudentRegistration("ifs25001", "11S25001", "Nicolas", null, "Informatika", "2025"),
                 "sandi-mhs-1", "sandi-mhs-1");
 
         ProfileUseCase.ProfileDetails details = profileUseCase.loadProfile(st.userId());

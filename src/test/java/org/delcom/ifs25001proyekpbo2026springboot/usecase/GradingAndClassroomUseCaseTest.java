@@ -43,8 +43,12 @@ class GradingAndClassroomUseCaseTest {
         repos = new InMemoryRepos();
         authUseCase = new AuthUseCase(repos.users, repos.students, repos.lecturers, repos.audit, repos.hasher, repos.tx);
         masterDataUseCase = new MasterDataUseCase(
-                repos.users, repos.students, repos.lecturers, repos.courses,
-                repos.schedules, repos.enrollments, repos.audit, repos.hasher, repos.tx
+                new MasterDataUseCase.MasterStores(
+                        repos.users, repos.students, repos.lecturers, repos.courses, repos.schedules
+                ),
+                new MasterDataUseCase.MasterServices(
+                        repos.enrollments, repos.audit, repos.hasher, repos.tx
+                )
         );
         enrollmentUseCase = new EnrollmentUseCase(
                 repos.enrollments, repos.courses, repos.schedules, repos.users, repos.audit, repos.tx
@@ -130,9 +134,14 @@ class GradingAndClassroomUseCaseTest {
         };
 
         ClassroomUseCase classroom = new ClassroomUseCase(
-                repos.accessPolicy(), repos.materials, repos.assignments, repos.submissions,
-                repos.enrollments, repos.students, repos.users, repos.storage, fakeGrader,
-                repos.audit, Runnable::run, repos.tx
+                new ClassroomUseCase.CourseStores(
+                        repos.materials, repos.assignments, repos.submissions,
+                        repos.enrollments, repos.students, repos.users
+                ),
+                new ClassroomUseCase.ClassroomServices(
+                        repos.accessPolicy(), repos.storage, fakeGrader,
+                        repos.audit, Runnable::run, repos.tx
+                )
         );
 
         classroom.addMaterial(lecturer1, course1.id(), new ClassroomUseCase.MaterialForm("Pertemuan 1", "Isi materi"), null);

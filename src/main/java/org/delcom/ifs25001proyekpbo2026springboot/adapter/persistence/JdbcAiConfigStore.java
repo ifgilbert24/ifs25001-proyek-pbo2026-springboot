@@ -133,7 +133,7 @@ public class JdbcAiConfigStore implements AiConfigStore {
         byte[] ciphertext = new byte[combined.length - GCM_IV_BYTES];
         System.arraycopy(combined, 0, iv, 0, GCM_IV_BYTES);
         System.arraycopy(combined, GCM_IV_BYTES, ciphertext, 0, ciphertext.length);
-        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        Cipher cipher = Cipher.getInstance(CIPHER_ALGO);
         cipher.init(Cipher.DECRYPT_MODE, encryptionKey, new GCMParameterSpec(GCM_TAG_BITS, iv));
         return new String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8);
     }

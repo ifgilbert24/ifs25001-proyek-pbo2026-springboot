@@ -20,6 +20,7 @@ import java.util.Optional;
 
 public class ProfileUseCase {
     public static final long MAX_PHOTO_BYTES = 5L * 1024 * 1024;
+    private static final String MSG_USER_NOT_FOUND = "Pengguna tidak ditemukan.";
 
     public record ProfileDetails(
             User user,
@@ -49,7 +50,7 @@ public class ProfileUseCase {
 
     public ProfileDetails loadProfile(Long userId) {
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("Pengguna tidak ditemukan."));
+                .orElseThrow(() -> new ResourceNotFoundException(MSG_USER_NOT_FOUND));
         Student student = user.role() == Role.MAHASISWA
                 ? studentRepository.findByUserId(userId).orElse(null)
                 : null;

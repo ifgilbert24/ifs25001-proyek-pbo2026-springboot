@@ -10,9 +10,12 @@ public final class SearchLinkBuilder {
     }
 
     public static String buildUrl(SuggestionKind kind, String keywords, String fallbackTitle) {
-        String raw = (keywords == null || keywords.isBlank())
-                ? (fallbackTitle == null ? "" : fallbackTitle)
-                : keywords;
+        String raw;
+        if (keywords != null && !keywords.isBlank()) {
+            raw = keywords;
+        } else {
+            raw = fallbackTitle == null ? "" : fallbackTitle;
+        }
         String query = raw.trim();
         if (kind == SuggestionKind.LATIHAN && !query.toLowerCase().contains("latihan")) {
             query = query + " latihan soal";

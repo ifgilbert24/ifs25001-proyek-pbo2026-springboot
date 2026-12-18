@@ -154,13 +154,16 @@ public class AcademicAssistantUseCase {
         }
     }
 
+    private static final String INTENT_JADWAL = "jadwal";
+    private static final String INTENT_TUGAS = "tugas";
+
     private String detectIntent(String question) {
         String lower = question.toLowerCase(Locale.ROOT);
-        if (lower.contains("jadwal") || lower.contains("hari ini") || lower.contains("ruang")) {
-            return "jadwal";
+        if (lower.contains(INTENT_JADWAL) || lower.contains("hari ini") || lower.contains("ruang")) {
+            return INTENT_JADWAL;
         }
-        if (lower.contains("tugas") || lower.contains("tenggat") || lower.contains("persetujuan") || lower.contains("draf")) {
-            return "tugas";
+        if (lower.contains(INTENT_TUGAS) || lower.contains("tenggat") || lower.contains("persetujuan") || lower.contains("draf")) {
+            return INTENT_TUGAS;
         }
         if (lower.contains("ipk") || lower.contains("sks") || lower.contains("nilai") || lower.contains("predikat")) {
             return "nilai";
@@ -200,38 +203,56 @@ public class AcademicAssistantUseCase {
 
     private String buildDeterministicAnswer(Role role, String intent, DashboardSummary summary) {
         if (role == Role.MAHASISWA && summary.student() != null) {
-            var s = summary.student();
-            return switch (intent) {
-                case "jadwal" -> s.todaySchedules().isEmpty()
-                        ? "Tidak ada jadwal kuliah untuk Anda hari ini."
-                        : "Jadwal kuliah Anda hari ini: " + formatSchedules(s.todaySchedules()) + ".";
-                case "tugas" -> s.upcomingAssignments().isEmpty()
-                        ? "Belum ada daftar tugas pada kelas yang Anda ambil."
-                        : "Tugas terdekat Anda: " + s.upcomingAssignments().stream()
-                        .limit(3)
-                        .map(a -> a.courseCode() + " " + a.title() + " (" + a.dueDate() + ", "
-                                + (a.submitted() ? "sudah dikumpulkan" : "belum dikumpulkan") + ")")
-                        .collect(Collectors.joining("; ")) + ".";
-                default -> String.format(Locale.forLanguageTag("id-ID"),
-                        "IPK Anda saat ini %.2f (%s) dengan %d SKS lulus dan %d SKS aktif yang sedang diambil.",
-                        s.ipk(), s.predicate(), s.passedCredits(), s.activeCredits());
-            };
+            return buildStudentAnswer(intent, summary.student());
         }
         if (role == Role.DOSEN && summary.lecturer() != null) {
-            var d = summary.lecturer();
-            return switch (intent) {
-                case "jadwal" -> d.todaySchedules().isEmpty()
-                        ? "Tidak ada jadwal mengajar untuk Anda hari ini."
-                        : "Jadwal mengajar Anda hari ini: " + formatSchedules(d.todaySchedules()) + ".";
-                case "tugas" -> "Saat ini ada " + d.pendingApprovalCount()
-                        + " pengumpulan berstatus Draf AI yang menunggu persetujuan Anda, dan "
-                        + d.activeAssignmentCount() + " tugas aktif.";
-                default -> "Anda mengampu " + d.courseCount() + " mata kuliah dengan total "
-                        + d.totalParticipants() + " peserta dan " + d.pendingApprovalCount()
-                        + " draf AI menunggu persetujuan.";
-            };
+            return buildLecturerAnswer(intent, summary.lecturer());
         }
-        var a = summary.admin();
+        return buildAdminAnswer(summary.admin());
+    }
+
+    private String buildStudentAnswer(String intent, DashboardSummary.StudentDashboard s) {
+        if (INTENT_JADWAL.equals(intent)) {
+            return s.todaySchedules().isEmpty()
+                    ? "Tidak ada jadwal kuliah untuk Anda hari ini."
+                    : "Jadwal kuliah Anda hari ini: " + formatSchedules(s.todaySchedules()) + ".";
+        }
+        if (INTENT_TUGAS.equals(intent)) {
+            if (s.upcomingAssignments().isEmpty()) {
+                return "Belum ada daftar tugas pada kelas yang Anda ambil.";
+            }
+            return "Tugas terdekat Anda: " + s.upcomingAssignments().stream()
+                    .limit(3)
+                    .map(AcademicAssistantUseCase::formatAssignmentSummary)
+                    .collect(Collectors.joining("; ")) + ".";
+        }
+        return String.format(Locale.forLanguageTag("id-ID"),
+                "IPK Anda saat ini %.2f (%s) dengan %d SKS lulus dan %d SKS aktif yang sedang diambil.",
+                s.ipk(), s.predicate(), s.passedCredits(), s.activeCredits());
+    }
+
+    private static String formatAssignmentSummary(DashboardSummary.UpcomingAssignmentItem item) {
+        String state = item.submitted() ? "sudah dikumpulkan" : "belum dikumpulkan";
+        return item.courseCode() + " " + item.title() + " (" + item.dueDate() + ", " + state + ")";
+    }
+
+    private String buildLecturerAnswer(String intent, DashboardSummary.LecturerDashboard d) {
+        if (INTENT_JADWAL.equals(intent)) {
+            return d.todaySchedules().isEmpty()
+                    ? "Tidak ada jadwal mengajar untuk Anda hari ini."
+                    : "Jadwal mengajar Anda hari ini: " + formatSchedules(d.todaySchedules()) + ".";
+        }
+        if (INTENT_TUGAS.equals(intent)) {
+            return "Saat ini ada " + d.pendingApprovalCount()
+                    + " pengumpulan berstatus Draf AI yang menunggu persetujuan Anda, dan "
+                    + d.activeAssignmentCount() + " tugas aktif.";
+        }
+        return "Anda mengampu " + d.courseCount() + " mata kuliah dengan total "
+                + d.totalParticipants() + " peserta dan " + d.pendingApprovalCount()
+                + " draf AI menunggu persetujuan.";
+    }
+
+    private static String buildAdminAnswer(DashboardSummary.AdminDashboard a) {
         if (a == null) {
             return "Ringkasan sistem belum tersedia.";
         }

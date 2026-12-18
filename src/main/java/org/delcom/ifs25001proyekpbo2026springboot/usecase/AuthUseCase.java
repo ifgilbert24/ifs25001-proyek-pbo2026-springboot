@@ -20,8 +20,30 @@ import java.util.Objects;
 import java.util.UUID;
 
 public class AuthUseCase {
+    public record StudentRegistration(
+            String username,
+            String nim,
+            String displayName,
+            String email,
+            String prodiText,
+            String entryYearText
+    ) {
+    }
+
+    private record SeedStudentSpec(
+            String username,
+            String nim,
+            String email,
+            String displayName,
+            StudyProgram prodi,
+            int entryYear
+    ) {
+    }
+
     private static final String ENTITY_SESSION = "Session";
     private static final String UNKNOWN_ACTOR = "tidak-diketahui";
+    private static final String ACTION_SYSTEM_SEED = "SYSTEM_SEED";
+    private static final String ACTOR_SYSTEM = "system";
 
     private final UserRepository userRepository;
     private final StudentRepository studentRepository;
@@ -46,36 +68,27 @@ public class AuthUseCase {
         this.transactionRunner = Objects.requireNonNull(transactionRunner);
     }
 
-    public Student registerStudent(
-            String username,
-            String nim,
-            String displayName,
-            String email,
-            String prodiText,
-            String entryYearText,
-            String password,
-            String confirmPassword
-    ) {
+    public Student registerStudent(StudentRegistration form, String password, String confirmPassword) {
         if (!Objects.equals(password, confirmPassword)) {
             throw new DomainValidationException("Konfirmasi kata sandi tidak cocok.");
         }
         User.validateRawPassword(password);
 
-        StudyProgram prodi = StudyProgram.fromText(prodiText)
+        StudyProgram prodi = StudyProgram.fromText(form.prodiText())
                 .orElseThrow(() -> new DomainValidationException("Program studi tidak valid."));
-        String normalizedUsername = User.normalizeUsername(username);
+        String normalizedUsername = User.normalizeUsername(form.username());
         prodi.validateUsername(normalizedUsername);
 
         int entryYear;
         try {
-            entryYear = Integer.parseInt(entryYearText == null ? "" : entryYearText.trim());
+            entryYear = Integer.parseInt(form.entryYearText() == null ? "" : form.entryYearText().trim());
         } catch (NumberFormatException ex) {
             throw new DomainValidationException("Angkatan harus berupa angka tahun.");
         }
 
-        String normalizedEmail = User.normalizeEmail(email);
-        String normalizedName = User.normalizeDisplayName(displayName);
-        Student candidateStudent = new Student(null, nim, prodi, entryYear, null);
+        String normalizedEmail = User.normalizeEmail(form.email());
+        String normalizedName = User.normalizeDisplayName(form.displayName());
+        Student candidateStudent = new Student(null, form.nim(), prodi, entryYear, null);
 
         if (userRepository.existsByUsername(normalizedUsername)) {
             throw new DuplicateUsernameException(normalizedUsername);
@@ -235,8 +248,8 @@ public class AuthUseCase {
                     Instant.now()
             ));
             auditLogRepository.append(AuditLog.of(
-                    "SYSTEM_SEED",
-                    "system",
+                    ACTION_SYSTEM_SEED,
+                    ACTOR_SYSTEM,
                     Role.ADMIN.name(),
                     "User",
                     String.valueOf(root.id()),
@@ -254,8 +267,12 @@ public class AuthUseCase {
 
         Long lecturerUserId = seedDemoLecturer("0401018801", "jaya@kampus.ac.id", "JAYA SANTOSO",
                 "Pemrograman & RPL", "0401018801@" + code);
-        seedDemoStudent("ifs25001", "11S25001", "nicolas@mail.ac.id", "NICOLAS AMBARITA",
-                StudyProgram.INFORMATIKA, 2025, lecturerUserId, "ifs25001@" + code);
+        seedDemoStudent(
+                new SeedStudentSpec("ifs25001", "11S25001", "nicolas@mail.ac.id", "NICOLAS AMBARITA",
+                        StudyProgram.INFORMATIKA, 2025),
+                lecturerUserId,
+                "ifs25001@" + code
+        );
     }
 
     private Long seedDemoLecturer(String nidn, String email, String displayName, String expertise, String rawPassword) {
@@ -271,35 +288,26 @@ public class AuthUseCase {
             ));
             lecturerRepository.save(new Lecturer(saved.id(), nidn, expertise));
             auditLogRepository.append(AuditLog.of(
-                    "SYSTEM_SEED", "system", Role.ADMIN.name(), "Lecturer", nidn,
+                    ACTION_SYSTEM_SEED, ACTOR_SYSTEM, Role.ADMIN.name(), "Lecturer", nidn,
                     "Inisialisasi akun demo dosen"
             ));
             return saved.id();
         });
     }
 
-    private void seedDemoStudent(
-            String username,
-            String nim,
-            String email,
-            String displayName,
-            StudyProgram prodi,
-            int entryYear,
-            Long advisorUserId,
-            String rawPassword
-    ) {
-        if (userRepository.existsByUsername(username) || studentRepository.existsByNim(nim)) {
+    private void seedDemoStudent(SeedStudentSpec spec, Long advisorUserId, String rawPassword) {
+        if (userRepository.existsByUsername(spec.username()) || studentRepository.existsByNim(spec.nim())) {
             return;
         }
-        String safeEmail = userRepository.existsByEmail(email) ? null : email;
+        String safeEmail = userRepository.existsByEmail(spec.email()) ? null : spec.email();
         transactionRunner.inTransaction(() -> {
             User saved = userRepository.save(new User(
-                    null, username, safeEmail, displayName, passwordHasher.hash(rawPassword),
+                    null, spec.username(), safeEmail, spec.displayName(), passwordHasher.hash(rawPassword),
                     Role.MAHASISWA, true, false, null, null, null, Instant.now()
             ));
-            studentRepository.save(new Student(saved.id(), nim, prodi, entryYear, advisorUserId));
+            studentRepository.save(new Student(saved.id(), spec.nim(), spec.prodi(), spec.entryYear(), advisorUserId));
             auditLogRepository.append(AuditLog.of(
-                    "SYSTEM_SEED", "system", Role.ADMIN.name(), "Student", nim,
+                    ACTION_SYSTEM_SEED, ACTOR_SYSTEM, Role.ADMIN.name(), "Student", spec.nim(),
                     "Inisialisasi akun demo mahasiswa"
             ));
         });

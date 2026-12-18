@@ -96,12 +96,7 @@ public class ClassroomController {
     ) {
         SatiPrincipal principal = (SatiPrincipal) authentication.getPrincipal();
         try {
-            LocalDate parsedDue;
-            try {
-                parsedDue = LocalDate.parse(dueDate.trim());
-            } catch (Exception ex) {
-                throw new DomainValidationException("Tanggal tenggat tugas wajib diisi.");
-            }
+            LocalDate parsedDue = parseDueDate(dueDate);
             classroomUseCase.addAssignment(
                     principal.toDomainUser(),
                     courseId,
@@ -113,6 +108,14 @@ public class ClassroomController {
             ra.addFlashAttribute(ATTR_TOAST_ERROR, ex.getMessage());
         }
         return "redirect:/kelas/" + courseId + "?tab=tugas";
+    }
+
+    private static LocalDate parseDueDate(String dueDate) {
+        try {
+            return LocalDate.parse(dueDate.trim());
+        } catch (Exception ex) {
+            throw new DomainValidationException("Tanggal tenggat tugas wajib diisi.");
+        }
     }
 
     static UploadedFile toUploadedFile(MultipartFile file) {

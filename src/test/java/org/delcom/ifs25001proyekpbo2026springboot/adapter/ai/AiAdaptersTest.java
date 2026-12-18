@@ -161,7 +161,9 @@ class AiAdaptersTest {
                 @Override public StoredFile saveSubmission(Long a, Long u, String o, InputStream i, long s) { return null; }
                 @Override public String savePhoto(Long u, InputStream i) { return null; }
                 @Override public Path resolve(String k) { return dir.resolve(k); }
-                @Override public void delete(String k) { }
+                @Override public void delete(String k) {
+                    throw new UnsupportedOperationException("delete tidak dipakai di test ini");
+                }
             };
             AtomicReference<String> capturedUserPrompt = new AtomicReference<>();
             AiGateway fakeGw = req -> {
@@ -187,5 +189,33 @@ class AiAdaptersTest {
         } finally {
             server.stop(0);
         }
+    }
+
+    @Test
+    void gatewayStudySuggestionAiBuildPromptCoversFocusAndEmptySections(@TempDir Path dir) throws Exception {
+        Path matFile = dir.resolve("fokus.txt");
+        Files.writeString(matFile, "Materi rekursi lanjutan");
+        FileStorage storage = new FileStorage() {
+            @Override public StoredFile saveAttachment(String c, String o, InputStream i, long s) { return null; }
+            @Override public StoredFile saveSubmission(Long a, Long u, String o, InputStream i, long s) { return null; }
+            @Override public String savePhoto(Long u, InputStream i) { return null; }
+            @Override public Path resolve(String k) { return dir.resolve(k); }
+            @Override public void delete(String k) {
+                throw new UnsupportedOperationException("delete tidak dipakai di test ini");
+            }
+        };
+        SatiProperties props = new SatiProperties();
+        GatewayStudySuggestionAi sugAi = new GatewayStudySuggestionAi(req -> Optional.empty(), props, storage);
+
+        String focusedPrompt = sugAi.buildPrompt(new LearningContext(
+                "IF101", "Alpro", 1, List.of(), List.of(),
+                88.0, List.of("Topik Lama"), 3,
+                "Rekursi", "Penjelasan singkat", "fokus.txt", "fokus.txt", SuggestionKind.LATIHAN
+        ));
+        assertThat(focusedPrompt)
+                .contains("Materi yang difokuskan")
+                .contains("Materi rekursi lanjutan")
+                .contains("Hanya LATIHAN")
+                .contains("Topik Lama");
     }
 }

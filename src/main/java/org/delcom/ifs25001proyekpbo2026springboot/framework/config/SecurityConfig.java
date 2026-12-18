@@ -35,6 +35,7 @@ import java.util.UUID;
 @Configuration
 public class SecurityConfig {
     private static final String LOGIN_PATH = "/login";
+    private static final String ROLE_ADMIN = "ADMIN";
     public static final String LOGIN_ERROR_ATTR = "LOGIN_ERROR";
     public static final String LOGIN_LOCKED_ATTR = "LOGIN_LOCKED";
     public static final String LOGIN_LAST_USER_ATTR = "LOGIN_LAST_USER";
@@ -87,10 +88,10 @@ public class SecurityConfig {
                         .requestMatchers(
                                 "/users/**", "/audit/**", "/pengaturan-ai/**",
                                 "/mahasiswa/**", "/dosen/**", "/matkul/**"
-                        ).hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.POST, "/jadwal/**").hasRole("ADMIN")
+                        ).hasRole(ROLE_ADMIN)
+                        .requestMatchers(HttpMethod.POST, "/jadwal/**").hasRole(ROLE_ADMIN)
                         .requestMatchers("/krs/**", "/saran-belajar/**").hasRole("MAHASISWA")
-                        .requestMatchers("/nilai/**").hasAnyRole("ADMIN", "DOSEN")
+                        .requestMatchers("/nilai/**").hasAnyRole(ROLE_ADMIN, "DOSEN")
                         .anyRequest().authenticated()
                 )
                 .formLogin(form -> form

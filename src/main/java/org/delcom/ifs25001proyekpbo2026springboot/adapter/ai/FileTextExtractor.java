@@ -108,23 +108,15 @@ public final class FileTextExtractor {
         try (ZipInputStream zin = new ZipInputStream(Files.newInputStream(file))) {
             ZipEntry entry;
             while ((entry = zin.getNextEntry()) != null && entries++ < 2000) {
-                if (entry.isDirectory()) {
-                    continue;
-                }
-                String name = entry.getName();
-                String lower = name.toLowerCase(Locale.ROOT);
-                if (lower.startsWith("__macosx/") || lower.contains(".git/") || lower.contains("node_modules/")) {
-                    continue;
-                }
-                if (!TEXT_EXTENSIONS.contains(extensionOf(name))) {
+                if (shouldProcessZipEntry(entry)) {
+                    if (sb.length() >= MAX_TEXT_CHARS) {
+                        break;
+                    }
+                    sb.append("\n===== ").append(entry.getName()).append(" =====\n")
+                            .append(new String(zin.readNBytes(200_000), StandardCharsets.UTF_8));
+                } else if (!entry.isDirectory() && !isIgnoredZipPath(entry.getName())) {
                     skipped++;
-                    continue;
                 }
-                if (sb.length() >= MAX_TEXT_CHARS) {
-                    break;
-                }
-                sb.append("\n===== ").append(name).append(" =====\n")
-                        .append(new String(zin.readNBytes(200_000), StandardCharsets.UTF_8));
             }
         } catch (ZipException ex) {
             throw new DomainValidationException("Berkas ZIP tidak valid atau rusak.");
@@ -136,5 +128,16 @@ public final class FileTextExtractor {
             sb.append("\n\n[").append(skipped).append(" berkas non-teks di dalam ZIP tidak dikirim]");
         }
         return sb.toString();
+    }
+
+    private static boolean shouldProcessZipEntry(ZipEntry entry) {
+        return !entry.isDirectory()
+                && !isIgnoredZipPath(entry.getName())
+                && TEXT_EXTENSIONS.contains(extensionOf(entry.getName()));
+    }
+
+    private static boolean isIgnoredZipPath(String name) {
+        String lower = name.toLowerCase(Locale.ROOT);
+        return lower.startsWith("__macosx/") || lower.contains(".git/") || lower.contains("node_modules/");
     }
 }

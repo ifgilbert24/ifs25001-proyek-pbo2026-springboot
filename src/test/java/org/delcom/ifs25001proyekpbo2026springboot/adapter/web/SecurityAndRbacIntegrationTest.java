@@ -76,8 +76,9 @@ class SecurityAndRbacIntegrationTest {
         MockHttpSession mhs = loginAsDemo("MAHASISWA");
         MockHttpSession dosen = loginAsDemo("DOSEN");
 
-        // Register a second student who is NOT enrolled in any course -> IDOR check on /kelas/{id}
-        authUseCase.registerStudent("ifs25099", "11S25099", "=Intruder", null, "Informatika", "2025",
+        // Register a second student who is not enrolled in any course for IDOR check
+        authUseCase.registerStudent(
+                new AuthUseCase.StudentRegistration("ifs25099", "11S25099", "=Intruder", null, "Informatika", "2025"),
                 "sandi-aman-99", "sandi-aman-99");
         MvcResult otherLogin = mockMvc.perform(post("/login").with(csrf())
                         .param("username", "ifs25099").param("password", "sandi-aman-99"))

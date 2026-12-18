@@ -23,15 +23,11 @@ public final class GradeCalculator {
         double totalPoints = 0;
         int totalCredits = 0;
         for (Enrollment e : enrollments) {
-            if (!e.graded()) {
-                continue;
+            Course c = e.graded() ? coursesById.get(e.courseId()) : null;
+            if (c != null) {
+                totalPoints += e.grade().weight() * c.credits();
+                totalCredits += c.credits();
             }
-            Course c = coursesById.get(e.courseId());
-            if (c == null) {
-                continue;
-            }
-            totalPoints += e.grade().weight() * c.credits();
-            totalCredits += c.credits();
         }
         return totalCredits == 0 ? 0.0 : totalPoints / totalCredits;
     }

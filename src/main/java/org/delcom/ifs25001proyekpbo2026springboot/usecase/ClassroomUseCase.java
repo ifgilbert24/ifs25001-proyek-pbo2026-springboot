@@ -7,7 +7,6 @@ import org.delcom.ifs25001proyekpbo2026springboot.domain.model.AiGradeResult;
 import org.delcom.ifs25001proyekpbo2026springboot.domain.model.Assignment;
 import org.delcom.ifs25001proyekpbo2026springboot.domain.model.AuditLog;
 import org.delcom.ifs25001proyekpbo2026springboot.domain.model.Course;
-import org.delcom.ifs25001proyekpbo2026springboot.domain.model.Enrollment;
 import org.delcom.ifs25001proyekpbo2026springboot.domain.model.Material;
 import org.delcom.ifs25001proyekpbo2026springboot.domain.model.Role;
 import org.delcom.ifs25001proyekpbo2026springboot.domain.model.StoredFile;
@@ -46,6 +45,30 @@ import java.util.stream.Collectors;
 
 public class ClassroomUseCase {
     private static final ZoneId JAKARTA_ZONE = ZoneId.of("Asia/Jakarta");
+    private static final String MSG_ASSIGNMENT_NOT_FOUND = "Tugas tidak ditemukan.";
+    private static final String ENTITY_SUBMISSION = "Submission";
+    private static final String MSG_SUBMISSION_NOT_FOUND = "Pengumpulan tugas tidak ditemukan.";
+    private static final String MSG_FILE_NOT_FOUND = "Berkas tidak ditemukan.";
+
+    public record CourseStores(
+            MaterialRepository materials,
+            AssignmentRepository assignments,
+            SubmissionRepository submissions,
+            EnrollmentRepository enrollments,
+            StudentRepository students,
+            UserRepository users
+    ) {
+    }
+
+    public record ClassroomServices(
+            CourseAccessPolicy accessPolicy,
+            FileStorage fileStorage,
+            AiGrader aiGrader,
+            AuditLogRepository audit,
+            Executor aiExecutor,
+            TransactionRunner tx
+    ) {
+    }
 
     public record MaterialForm(String title, String content) {
     }
@@ -121,32 +144,19 @@ public class ClassroomUseCase {
     private final Executor aiExecutor;
     private final TransactionRunner transactionRunner;
 
-    public ClassroomUseCase(
-            CourseAccessPolicy accessPolicy,
-            MaterialRepository materialRepository,
-            AssignmentRepository assignmentRepository,
-            SubmissionRepository submissionRepository,
-            EnrollmentRepository enrollmentRepository,
-            StudentRepository studentRepository,
-            UserRepository userRepository,
-            FileStorage fileStorage,
-            AiGrader aiGrader,
-            AuditLogRepository auditLogRepository,
-            Executor aiExecutor,
-            TransactionRunner transactionRunner
-    ) {
-        this.accessPolicy = Objects.requireNonNull(accessPolicy);
-        this.materialRepository = Objects.requireNonNull(materialRepository);
-        this.assignmentRepository = Objects.requireNonNull(assignmentRepository);
-        this.submissionRepository = Objects.requireNonNull(submissionRepository);
-        this.enrollmentRepository = Objects.requireNonNull(enrollmentRepository);
-        this.studentRepository = Objects.requireNonNull(studentRepository);
-        this.userRepository = Objects.requireNonNull(userRepository);
-        this.fileStorage = Objects.requireNonNull(fileStorage);
-        this.aiGrader = Objects.requireNonNull(aiGrader);
-        this.auditLogRepository = Objects.requireNonNull(auditLogRepository);
-        this.aiExecutor = Objects.requireNonNull(aiExecutor);
-        this.transactionRunner = Objects.requireNonNull(transactionRunner);
+    public ClassroomUseCase(CourseStores stores, ClassroomServices services) {
+        this.accessPolicy = Objects.requireNonNull(services.accessPolicy());
+        this.materialRepository = Objects.requireNonNull(stores.materials());
+        this.assignmentRepository = Objects.requireNonNull(stores.assignments());
+        this.submissionRepository = Objects.requireNonNull(stores.submissions());
+        this.enrollmentRepository = Objects.requireNonNull(stores.enrollments());
+        this.studentRepository = Objects.requireNonNull(stores.students());
+        this.userRepository = Objects.requireNonNull(stores.users());
+        this.fileStorage = Objects.requireNonNull(services.fileStorage());
+        this.aiGrader = Objects.requireNonNull(services.aiGrader());
+        this.auditLogRepository = Objects.requireNonNull(services.audit());
+        this.aiExecutor = Objects.requireNonNull(services.aiExecutor());
+        this.transactionRunner = Objects.requireNonNull(services.tx());
     }
 
     public boolean aiAvailable() {
@@ -188,49 +198,59 @@ public class ClassroomUseCase {
         List<Material> materials = materialRepository.findByCourseNewestFirst(courseId);
         List<Assignment> assignments = assignmentRepository.findByCourseOrderByDue(courseId);
 
-        List<StudentAssignmentItem> studentItems = List.of();
-        if (actor.role() == Role.MAHASISWA) {
-            Map<Long, Submission> mySubs = submissionRepository.findByStudentAndCourse(actor.id(), courseId).stream()
-                    .collect(Collectors.toMap(Submission::assignmentId, s -> s, (a, b) -> a));
-            LocalDate today = LocalDate.now(JAKARTA_ZONE);
-            studentItems = assignments.stream().map(a -> {
-                Submission s = mySubs.get(a.id());
-                boolean overdue = a.dueDate().isBefore(today);
-                if (s == null) {
-                    return new StudentAssignmentItem(a, overdue, false, SubmissionStatus.BELUM, null, null, null, null);
-                }
-                boolean lateSubmitted = s.submittedAt().atZone(JAKARTA_ZONE).toLocalDate().isAfter(a.dueDate());
-                // Mahasiswa tidak pernah melihat skor/umpan balik AI sebelum disetujui dosen (FINAL).
-                Double visibleScore = s.isFinal() ? s.finalScore() : null;
-                String visibleFeedback = s.isFinal() ? s.finalFeedback() : null;
-                return new StudentAssignmentItem(
-                        a, overdue, lateSubmitted, s.status(), visibleScore, visibleFeedback,
-                        s.fileOriginalName(), s.submittedAt()
-                );
-            }).toList();
-        }
-
-        List<ParticipantItem> participants = List.of();
-        if (actor.role() != Role.MAHASISWA) {
-            Map<Long, User> usersById = userRepository.findAllOrderByCreatedAtDesc().stream()
-                    .collect(Collectors.toMap(User::id, u -> u, (a, b) -> a));
-            Map<Long, Student> studentsById = studentRepository.findAllOrderByNim().stream()
-                    .collect(Collectors.toMap(Student::userId, s -> s));
-            participants = enrollmentRepository.findByCourse(courseId).stream()
-                    .map(e -> {
-                        Student st = studentsById.get(e.studentUserId());
-                        User u = usersById.get(e.studentUserId());
-                        if (st == null || u == null) {
-                            return null;
-                        }
-                        return new ParticipantItem(st.nim(), u.displayName(), u.email() != null ? u.email() : "-");
-                    })
-                    .filter(Objects::nonNull)
-                    .sorted(Comparator.comparing(ParticipantItem::nim))
-                    .toList();
-        }
+        List<StudentAssignmentItem> studentItems = actor.role() == Role.MAHASISWA
+                ? buildStudentAssignmentItems(actor.id(), courseId, assignments)
+                : List.of();
+        List<ParticipantItem> participants = actor.role() != Role.MAHASISWA
+                ? buildParticipantItems(courseId)
+                : List.of();
 
         return new ClassroomDetail(course, lecturerName, materials, assignments, studentItems, participants);
+    }
+
+    private List<StudentAssignmentItem> buildStudentAssignmentItems(
+            Long studentUserId,
+            Long courseId,
+            List<Assignment> assignments
+    ) {
+        Map<Long, Submission> mySubs = submissionRepository.findByStudentAndCourse(studentUserId, courseId).stream()
+                .collect(Collectors.toMap(Submission::assignmentId, s -> s, (a, b) -> a));
+        LocalDate today = LocalDate.now(JAKARTA_ZONE);
+        return assignments.stream().map(a -> toStudentAssignmentItem(a, mySubs.get(a.id()), today)).toList();
+    }
+
+    private static StudentAssignmentItem toStudentAssignmentItem(Assignment a, Submission s, LocalDate today) {
+        boolean overdue = a.dueDate().isBefore(today);
+        if (s == null) {
+            return new StudentAssignmentItem(a, overdue, false, SubmissionStatus.BELUM, null, null, null, null);
+        }
+        boolean lateSubmitted = s.submittedAt().atZone(JAKARTA_ZONE).toLocalDate().isAfter(a.dueDate());
+        // Mahasiswa tidak pernah melihat skor/umpan balik AI sebelum disetujui dosen (FINAL).
+        Double visibleScore = s.isFinal() ? s.finalScore() : null;
+        String visibleFeedback = s.isFinal() ? s.finalFeedback() : null;
+        return new StudentAssignmentItem(
+                a, overdue, lateSubmitted, s.status(), visibleScore, visibleFeedback,
+                s.fileOriginalName(), s.submittedAt()
+        );
+    }
+
+    private List<ParticipantItem> buildParticipantItems(Long courseId) {
+        Map<Long, User> usersById = userRepository.findAllOrderByCreatedAtDesc().stream()
+                .collect(Collectors.toMap(User::id, u -> u, (a, b) -> a));
+        Map<Long, Student> studentsById = studentRepository.findAllOrderByNim().stream()
+                .collect(Collectors.toMap(Student::userId, s -> s));
+        return enrollmentRepository.findByCourse(courseId).stream()
+                .map(e -> toParticipantItem(studentsById.get(e.studentUserId()), usersById.get(e.studentUserId())))
+                .filter(Objects::nonNull)
+                .sorted(Comparator.comparing(ParticipantItem::nim))
+                .toList();
+    }
+
+    private static ParticipantItem toParticipantItem(Student st, User u) {
+        if (st == null || u == null) {
+            return null;
+        }
+        return new ParticipantItem(st.nim(), u.displayName(), u.email() != null ? u.email() : "-");
     }
 
     public Material addMaterial(User actor, Long courseId, MaterialForm form, UploadedFile file) {
@@ -283,7 +303,7 @@ public class ClassroomUseCase {
             throw new ForbiddenActionException("Hanya mahasiswa yang dapat mengumpulkan tugas.");
         }
         Assignment assignment = assignmentRepository.findById(assignmentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Tugas tidak ditemukan."));
+                .orElseThrow(() -> new ResourceNotFoundException(MSG_ASSIGNMENT_NOT_FOUND));
         Course course = accessPolicy.check(student, assignment.courseId());
         if (file == null || file.size() <= 0) {
             throw new DomainValidationException("Pilih berkas tugas terlebih dahulu.");
@@ -308,7 +328,7 @@ public class ClassroomUseCase {
             Submission sub = submissionRepository.upsertNewAttempt(assignmentId, student.id(), stored, initial);
             auditLogRepository.append(AuditLog.of(
                     "SUBMISSION_UPLOAD", student.username(), student.role().name(),
-                    "Submission", String.valueOf(sub.id()),
+                    ENTITY_SUBMISSION, String.valueOf(sub.id()),
                     "Mengumpulkan tugas pada " + course.code()
             ));
             return sub;
@@ -327,7 +347,7 @@ public class ClassroomUseCase {
     public List<SubmissionRow> listSubmissions(User actor, Long assignmentId) {
         requireTeacher(actor, "Hanya dosen atau admin yang dapat melihat pengumpulan tugas.");
         Assignment assignment = assignmentRepository.findById(assignmentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Tugas tidak ditemukan."));
+                .orElseThrow(() -> new ResourceNotFoundException(MSG_ASSIGNMENT_NOT_FOUND));
         accessPolicy.check(actor, assignment.courseId());
 
         Map<Long, User> usersById = userRepository.findAllOrderByCreatedAtDesc().stream()
@@ -353,11 +373,11 @@ public class ClassroomUseCase {
     public SubmissionReview submissionDetail(User actor, Long assignmentId, Long submissionId) {
         requireTeacher(actor, "Hanya dosen atau admin yang dapat meninjau pengumpulan.");
         Assignment assignment = assignmentRepository.findById(assignmentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Tugas tidak ditemukan."));
+                .orElseThrow(() -> new ResourceNotFoundException(MSG_ASSIGNMENT_NOT_FOUND));
         Course course = accessPolicy.check(actor, assignment.courseId());
         Submission sub = submissionRepository.findById(submissionId)
                 .filter(s -> Objects.equals(s.assignmentId(), assignmentId))
-                .orElseThrow(() -> new ResourceNotFoundException("Pengumpulan tugas tidak ditemukan."));
+                .orElseThrow(() -> new ResourceNotFoundException(MSG_SUBMISSION_NOT_FOUND));
 
         User u = userRepository.findById(sub.studentUserId()).orElse(null);
         Student st = studentRepository.findByUserId(sub.studentUserId()).orElse(null);
@@ -376,9 +396,9 @@ public class ClassroomUseCase {
             throw new DomainValidationException(aiGrader.pesanKonfigurasi());
         }
         Submission sub = submissionRepository.findById(submissionId)
-                .orElseThrow(() -> new ResourceNotFoundException("Pengumpulan tugas tidak ditemukan."));
+                .orElseThrow(() -> new ResourceNotFoundException(MSG_SUBMISSION_NOT_FOUND));
         Assignment assignment = assignmentRepository.findById(sub.assignmentId())
-                .orElseThrow(() -> new ResourceNotFoundException("Tugas tidak ditemukan."));
+                .orElseThrow(() -> new ResourceNotFoundException(MSG_ASSIGNMENT_NOT_FOUND));
         accessPolicy.check(actor, assignment.courseId());
 
         if (sub.status() == SubmissionStatus.SEDANG) {
@@ -390,7 +410,7 @@ public class ClassroomUseCase {
         submissionRepository.markGrading(sub.id());
         auditLogRepository.append(AuditLog.of(
                 "SUBMISSION_AI_REQUEST", actor.username(), actor.role().name(),
-                "Submission", String.valueOf(sub.id()),
+                ENTITY_SUBMISSION, String.valueOf(sub.id()),
                 "Memulai penilaian AI untuk pengumpulan #" + sub.id()
         ));
         dispatchAiGrading(actor, assignment, new Submission(
@@ -406,7 +426,7 @@ public class ClassroomUseCase {
             throw new DomainValidationException(aiGrader.pesanKonfigurasi());
         }
         Assignment assignment = assignmentRepository.findById(assignmentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Tugas tidak ditemukan."));
+                .orElseThrow(() -> new ResourceNotFoundException(MSG_ASSIGNMENT_NOT_FOUND));
         accessPolicy.check(actor, assignment.courseId());
 
         int count = 0;
@@ -434,9 +454,9 @@ public class ClassroomUseCase {
     public void approveGrade(User actor, Long submissionId, double score, String feedback) {
         requireTeacher(actor, "Hanya dosen atau admin yang dapat menyetujui nilai.");
         Submission sub = submissionRepository.findById(submissionId)
-                .orElseThrow(() -> new ResourceNotFoundException("Pengumpulan tugas tidak ditemukan."));
+                .orElseThrow(() -> new ResourceNotFoundException(MSG_SUBMISSION_NOT_FOUND));
         Assignment assignment = assignmentRepository.findById(sub.assignmentId())
-                .orElseThrow(() -> new ResourceNotFoundException("Tugas tidak ditemukan."));
+                .orElseThrow(() -> new ResourceNotFoundException(MSG_ASSIGNMENT_NOT_FOUND));
         accessPolicy.check(actor, assignment.courseId());
 
         if (sub.status() == SubmissionStatus.SEDANG) {
@@ -450,7 +470,7 @@ public class ClassroomUseCase {
         submissionRepository.approve(sub.id(), rounded, safeFeedback, actor.username());
         auditLogRepository.append(AuditLog.of(
                 "SUBMISSION_APPROVE", actor.username(), actor.role().name(),
-                "Submission", String.valueOf(sub.id()),
+                ENTITY_SUBMISSION, String.valueOf(sub.id()),
                 "Menyetujui nilai tugas #" + sub.id()
         ));
     }
@@ -464,44 +484,44 @@ public class ClassroomUseCase {
     public AuthorizedDownload authorizeFileDownload(User actor, String kind, Long id) {
         if ("materi".equalsIgnoreCase(kind)) {
             Material m = materialRepository.findById(id)
-                    .orElseThrow(() -> new ResourceNotFoundException("Berkas tidak ditemukan."));
+                    .orElseThrow(() -> new ResourceNotFoundException(MSG_FILE_NOT_FOUND));
             ensureAccessAsNotFound(actor, m.courseId());
             if (!m.hasFile()) {
-                throw new ResourceNotFoundException("Berkas tidak ditemukan.");
+                throw new ResourceNotFoundException(MSG_FILE_NOT_FOUND);
             }
             return new AuthorizedDownload(fileStorage.resolve(m.fileKey()), m.fileOriginalName());
         }
         if ("tugas".equalsIgnoreCase(kind)) {
             Assignment a = assignmentRepository.findById(id)
-                    .orElseThrow(() -> new ResourceNotFoundException("Berkas tidak ditemukan."));
+                    .orElseThrow(() -> new ResourceNotFoundException(MSG_FILE_NOT_FOUND));
             ensureAccessAsNotFound(actor, a.courseId());
             if (!a.hasFile()) {
-                throw new ResourceNotFoundException("Berkas tidak ditemukan.");
+                throw new ResourceNotFoundException(MSG_FILE_NOT_FOUND);
             }
             return new AuthorizedDownload(fileStorage.resolve(a.fileKey()), a.fileOriginalName());
         }
         if ("pengumpulan".equalsIgnoreCase(kind)) {
             Submission s = submissionRepository.findById(id)
-                    .orElseThrow(() -> new ResourceNotFoundException("Berkas tidak ditemukan."));
+                    .orElseThrow(() -> new ResourceNotFoundException(MSG_FILE_NOT_FOUND));
             Assignment a = assignmentRepository.findById(s.assignmentId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Berkas tidak ditemukan."));
+                    .orElseThrow(() -> new ResourceNotFoundException(MSG_FILE_NOT_FOUND));
             if (actor.role() == Role.MAHASISWA) {
                 if (!Objects.equals(s.studentUserId(), actor.id())) {
-                    throw new ResourceNotFoundException("Berkas tidak ditemukan.");
+                    throw new ResourceNotFoundException(MSG_FILE_NOT_FOUND);
                 }
             } else {
                 ensureAccessAsNotFound(actor, a.courseId());
             }
             return new AuthorizedDownload(fileStorage.resolve(s.fileKey()), s.fileOriginalName());
         }
-        throw new ResourceNotFoundException("Berkas tidak ditemukan.");
+        throw new ResourceNotFoundException(MSG_FILE_NOT_FOUND);
     }
 
     private void ensureAccessAsNotFound(User actor, Long courseId) {
         try {
             accessPolicy.check(actor, courseId);
         } catch (ForbiddenActionException ex) {
-            throw new ResourceNotFoundException("Berkas tidak ditemukan.");
+            throw new ResourceNotFoundException(MSG_FILE_NOT_FOUND);
         }
     }
 
@@ -515,7 +535,7 @@ public class ClassroomUseCase {
                     if (applied) {
                         auditLogRepository.append(AuditLog.of(
                                 "SUBMISSION_AI_DONE", actor.username(), actor.role().name(),
-                                "Submission", String.valueOf(submission.id()),
+                                ENTITY_SUBMISSION, String.valueOf(submission.id()),
                                 "Draf penilaian AI selesai untuk #" + submission.id()
                         ));
                     }
@@ -524,7 +544,7 @@ public class ClassroomUseCase {
                     if (marked) {
                         auditLogRepository.append(AuditLog.of(
                                 "SUBMISSION_AI_FAILED", actor.username(), actor.role().name(),
-                                "Submission", String.valueOf(submission.id()),
+                                ENTITY_SUBMISSION, String.valueOf(submission.id()),
                                 "Penilaian AI gagal pada #" + submission.id()
                         ));
                     }

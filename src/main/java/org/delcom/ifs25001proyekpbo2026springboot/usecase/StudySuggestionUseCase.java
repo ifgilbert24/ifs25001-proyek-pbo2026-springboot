@@ -33,6 +33,22 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 
 public class StudySuggestionUseCase {
+    public record SuggestionStores(
+            MaterialRepository materials,
+            AssignmentRepository assignments,
+            EnrollmentRepository enrollments,
+            StudySuggestionRepository suggestions
+    ) {
+    }
+
+    public record SuggestionServices(
+            CourseAccessPolicy accessPolicy,
+            StudySuggestionAi ai,
+            AuditLogRepository audit,
+            Executor aiExecutor
+    ) {
+    }
+
     public static final int DEFAULT_COUNT = 6;
     public static final int EXERCISE_COUNT = 3;
     private static final int MAX_FOCUS_CONTENT = 6000;
@@ -49,24 +65,15 @@ public class StudySuggestionUseCase {
     private final AuditLogRepository auditLogRepository;
     private final Executor aiExecutor;
 
-    public StudySuggestionUseCase(
-            CourseAccessPolicy accessPolicy,
-            MaterialRepository materialRepository,
-            AssignmentRepository assignmentRepository,
-            EnrollmentRepository enrollmentRepository,
-            StudySuggestionRepository suggestionRepository,
-            StudySuggestionAi studySuggestionAi,
-            AuditLogRepository auditLogRepository,
-            Executor aiExecutor
-    ) {
-        this.accessPolicy = Objects.requireNonNull(accessPolicy);
-        this.materialRepository = Objects.requireNonNull(materialRepository);
-        this.assignmentRepository = Objects.requireNonNull(assignmentRepository);
-        this.enrollmentRepository = Objects.requireNonNull(enrollmentRepository);
-        this.suggestionRepository = Objects.requireNonNull(suggestionRepository);
-        this.studySuggestionAi = Objects.requireNonNull(studySuggestionAi);
-        this.auditLogRepository = Objects.requireNonNull(auditLogRepository);
-        this.aiExecutor = Objects.requireNonNull(aiExecutor);
+    public StudySuggestionUseCase(SuggestionStores stores, SuggestionServices services) {
+        this.accessPolicy = Objects.requireNonNull(services.accessPolicy());
+        this.materialRepository = Objects.requireNonNull(stores.materials());
+        this.assignmentRepository = Objects.requireNonNull(stores.assignments());
+        this.enrollmentRepository = Objects.requireNonNull(stores.enrollments());
+        this.suggestionRepository = Objects.requireNonNull(stores.suggestions());
+        this.studySuggestionAi = Objects.requireNonNull(services.ai());
+        this.auditLogRepository = Objects.requireNonNull(services.audit());
+        this.aiExecutor = Objects.requireNonNull(services.aiExecutor());
     }
 
     public boolean aiAvailable() {
@@ -115,14 +122,10 @@ public class StudySuggestionUseCase {
 
         int count = 0;
         for (SuggestionProposal p : chosen) {
-            if (p == null || p.title() == null || p.title().isBlank() || p.kind() == null) {
-                continue;
+            if (isValidProposal(p) && existingTitles.add(p.title().trim().toLowerCase(Locale.ROOT))) {
+                suggestionRepository.save(StudySuggestion.fromProposal(student.id(), courseId, p));
+                count++;
             }
-            if (!existingTitles.add(p.title().trim().toLowerCase(Locale.ROOT))) {
-                continue;
-            }
-            suggestionRepository.save(StudySuggestion.fromProposal(student.id(), courseId, p));
-            count++;
         }
         if (count > 0) {
             auditLogRepository.append(AuditLog.of(
@@ -210,16 +213,9 @@ public class StudySuggestionUseCase {
         List<SuggestionProposal> cleaned = new ArrayList<>();
         if (raw != null) {
             for (SuggestionProposal p : raw) {
-                if (p == null || p.title() == null || p.title().isBlank() || p.kind() == null) {
-                    continue;
+                if (isAcceptedProposal(p, ctx, seen)) {
+                    cleaned.add(p);
                 }
-                if (ctx.onlyKind() != null && p.kind() != ctx.onlyKind()) {
-                    continue;
-                }
-                if (!seen.add(p.title().trim().toLowerCase(Locale.ROOT))) {
-                    continue;
-                }
-                cleaned.add(p);
                 if (cleaned.size() == ctx.requestedCount()) {
                     break;
                 }
@@ -229,6 +225,20 @@ public class StudySuggestionUseCase {
             throw new DomainValidationException("AI tidak memberikan saran baru. Coba lagi nanti.");
         }
         return cleaned;
+    }
+
+    private static boolean isAcceptedProposal(SuggestionProposal p, LearningContext ctx, Set<String> seen) {
+        if (!isValidProposal(p)) {
+            return false;
+        }
+        if (ctx.onlyKind() != null && p.kind() != ctx.onlyKind()) {
+            return false;
+        }
+        return seen.add(p.title().trim().toLowerCase(Locale.ROOT));
+    }
+
+    private static boolean isValidProposal(SuggestionProposal p) {
+        return p != null && p.title() != null && !p.title().isBlank() && p.kind() != null;
     }
 
     private static String snippet(String text) {

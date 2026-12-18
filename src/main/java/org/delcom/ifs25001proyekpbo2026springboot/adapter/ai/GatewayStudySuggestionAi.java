@@ -75,53 +75,51 @@ public class GatewayStudySuggestionAi implements StudySuggestionAi {
                 .append("\n\n");
 
         if (k.hasFocus()) {
-            b.append("## Materi yang difokuskan\nJudul: ").append(k.focusTitle()).append('\n');
-            if (k.focusContent() != null && !k.focusContent().isBlank()) {
-                b.append("Keterangan dosen:\n").append(AiGuardrail.sanitize(k.focusContent())).append('\n');
-            }
-            if (k.focusFileName() != null && !k.focusFileName().isBlank()) {
-                b.append("Berkas terlampir: ").append(k.focusFileName()).append('\n');
-            }
-            if (k.focusFileKey() != null && !k.focusFileKey().isBlank()) {
-                try {
-                    Path f = fileStorage.resolve(k.focusFileKey());
-                    String fileText = AiGuardrail.sanitize(FileTextExtractor.extractText(f));
-                    b.append("<<<BERKAS_MATERI>>>\n").append(fileText).append("\n<<<AKHIR>>>\n");
-                } catch (Exception ex) {
-                    b.append("(Berkas materi tidak dapat dibaca otomatis: ").append(ex.getMessage()).append(")\n");
-                }
-            }
-            b.append('\n');
+            appendFocusSection(b, k);
         }
-
         if (k.onlyKind() != null) {
             b.append("## Jenis yang diminta\nHanya ").append(k.onlyKind().name())
                     .append(" (semua item harus berjenis ").append(k.onlyKind().name()).append(").\n\n");
         }
-
-        b.append("## Materi yang sedang dipelajari\n");
-        if (k.materials().isEmpty()) {
-            b.append("(belum ada materi diunggah; gunakan nama mata kuliah)\n");
-        }
-        for (String m : k.materials()) {
-            b.append("- ").append(m).append('\n');
-        }
-
-        b.append("\n## Tugas\n");
-        if (k.assignments().isEmpty()) {
-            b.append("(belum ada tugas)\n");
-        }
-        for (String t : k.assignments()) {
-            b.append("- ").append(t).append('\n');
-        }
+        appendBulletSection(b, "## Materi yang sedang dipelajari\n", k.materials(),
+                "(belum ada materi diunggah; gunakan nama mata kuliah)\n");
+        appendBulletSection(b, "\n## Tugas\n", k.assignments(), "(belum ada tugas)\n");
 
         if (!k.alreadySavedTitles().isEmpty()) {
-            b.append("\n## Sudah disimpan mahasiswa (jangan diulang)\n");
-            for (String s : k.alreadySavedTitles()) {
-                b.append("- ").append(s).append('\n');
-            }
+            appendBulletSection(b, "\n## Sudah disimpan mahasiswa (jangan diulang)\n", k.alreadySavedTitles(), "");
         }
         b.append("\nJumlah saran yang diminta: ").append(k.requestedCount()).append(". Balas hanya dengan array JSON.");
         return b.toString();
+    }
+
+    private void appendFocusSection(StringBuilder b, LearningContext k) {
+        b.append("## Materi yang difokuskan\nJudul: ").append(k.focusTitle()).append('\n');
+        if (k.focusContent() != null && !k.focusContent().isBlank()) {
+            b.append("Keterangan dosen:\n").append(AiGuardrail.sanitize(k.focusContent())).append('\n');
+        }
+        if (k.focusFileName() != null && !k.focusFileName().isBlank()) {
+            b.append("Berkas terlampir: ").append(k.focusFileName()).append('\n');
+        }
+        if (k.focusFileKey() != null && !k.focusFileKey().isBlank()) {
+            try {
+                Path f = fileStorage.resolve(k.focusFileKey());
+                String fileText = AiGuardrail.sanitize(FileTextExtractor.extractText(f));
+                b.append("<<<BERKAS_MATERI>>>\n").append(fileText).append("\n<<<AKHIR>>>\n");
+            } catch (Exception ex) {
+                b.append("(Berkas materi tidak dapat dibaca otomatis: ").append(ex.getMessage()).append(")\n");
+            }
+        }
+        b.append('\n');
+    }
+
+    private static void appendBulletSection(StringBuilder b, String heading, List<String> items, String emptyFallback) {
+        b.append(heading);
+        if (items.isEmpty() && !emptyFallback.isEmpty()) {
+            b.append(emptyFallback);
+            return;
+        }
+        for (String item : items) {
+            b.append("- ").append(item).append('\n');
+        }
     }
 }

@@ -21,6 +21,7 @@ import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
@@ -120,83 +121,101 @@ public class AuthController {
         return REDIRECT_HOME;
     }
 
+    private static final String TAB_DOSEN = "dosen";
+    private static final String TAB_MAHASISWA = "mahasiswa";
+
+    public static class RegisterForm {
+        private String accountType = "MAHASISWA";
+        private String studyProgram = StudyProgram.INFORMATIKA.name();
+        private String username = "";
+        private String nim = "";
+        private String nidn = "";
+        private String displayName = "";
+        private String email = "";
+        private String entryYear = "2025";
+        private String expertise = "";
+        private String password = "";
+        private String confirmPassword = "";
+
+        public String getAccountType() { return accountType; }
+        public void setAccountType(String accountType) { this.accountType = accountType; }
+        public String getStudyProgram() { return studyProgram; }
+        public void setStudyProgram(String studyProgram) { this.studyProgram = studyProgram; }
+        public String getUsername() { return username; }
+        public void setUsername(String username) { this.username = username; }
+        public String getNim() { return nim; }
+        public void setNim(String nim) { this.nim = nim; }
+        public String getNidn() { return nidn; }
+        public void setNidn(String nidn) { this.nidn = nidn; }
+        public String getDisplayName() { return displayName; }
+        public void setDisplayName(String displayName) { this.displayName = displayName; }
+        public String getEmail() { return email; }
+        public void setEmail(String email) { this.email = email; }
+        public String getEntryYear() { return entryYear; }
+        public void setEntryYear(String entryYear) { this.entryYear = entryYear; }
+        public String getExpertise() { return expertise; }
+        public void setExpertise(String expertise) { this.expertise = expertise; }
+        public String getPassword() { return password; }
+        public void setPassword(String password) { this.password = password; }
+        public String getConfirmPassword() { return confirmPassword; }
+        public void setConfirmPassword(String confirmPassword) { this.confirmPassword = confirmPassword; }
+    }
+
     @GetMapping("/register")
     public String registerPage(
             Authentication authentication,
-            @RequestParam(defaultValue = "mahasiswa") String tab,
+            @RequestParam(defaultValue = TAB_MAHASISWA) String tab,
             Model model
     ) {
         if (isSignedIn(authentication)) {
             return REDIRECT_HOME;
         }
-        populateRegisterDefaults(model, "dosen".equalsIgnoreCase(tab) ? "dosen" : "mahasiswa",
-                "", "", "", "", StudyProgram.INFORMATIKA.name(), "2025", "", "");
+        String activeTab = TAB_DOSEN.equalsIgnoreCase(tab) ? TAB_DOSEN : TAB_MAHASISWA;
+        populateRegisterDefaults(model, activeTab, new RegisterForm());
         return "auth/register";
     }
 
     @PostMapping("/register")
-    public String registerSubmit(
-            @RequestParam(defaultValue = "MAHASISWA") String accountType,
-            @RequestParam(defaultValue = "") String studyProgram,
-            @RequestParam(defaultValue = "") String username,
-            @RequestParam(defaultValue = "") String nim,
-            @RequestParam(defaultValue = "") String nidn,
-            @RequestParam(defaultValue = "") String displayName,
-            @RequestParam(defaultValue = "") String email,
-            @RequestParam(defaultValue = "2025") String entryYear,
-            @RequestParam(defaultValue = "") String expertise,
-            @RequestParam(defaultValue = "") String password,
-            @RequestParam(defaultValue = "") String confirmPassword,
-            Model model
-    ) {
-        boolean isDosen = Role.DOSEN.name().equalsIgnoreCase(accountType.trim());
+    public String registerSubmit(@ModelAttribute RegisterForm form, Model model) {
+        boolean isDosen = Role.DOSEN.name().equalsIgnoreCase(form.getAccountType().trim());
         try {
             if (isDosen) {
-                authUseCase.registerLecturer(nidn, displayName, email, expertise, password, confirmPassword);
+                authUseCase.registerLecturer(
+                        form.getNidn(), form.getDisplayName(), form.getEmail(), form.getExpertise(),
+                        form.getPassword(), form.getConfirmPassword()
+                );
             } else {
-                authUseCase.registerStudent(username, nim, displayName, email, studyProgram, entryYear, password, confirmPassword);
+                authUseCase.registerStudent(
+                        new AuthUseCase.StudentRegistration(
+                                form.getUsername(), form.getNim(), form.getDisplayName(),
+                                form.getEmail(), form.getStudyProgram(), form.getEntryYear()
+                        ),
+                        form.getPassword(),
+                        form.getConfirmPassword()
+                );
             }
             return "redirect:/login?registered=1";
         } catch (DomainValidationException | DuplicateUsernameException ex) {
             model.addAttribute("errorMessage", ex.getMessage());
-            populateRegisterDefaults(
-                    model,
-                    isDosen ? "dosen" : "mahasiswa",
-                    username,
-                    email,
-                    displayName,
-                    nim,
-                    studyProgram.isBlank() ? StudyProgram.INFORMATIKA.name() : studyProgram,
-                    entryYear,
-                    nidn,
-                    expertise
-            );
+            populateRegisterDefaults(model, isDosen ? TAB_DOSEN : TAB_MAHASISWA, form);
             return "auth/register";
         }
     }
 
-    private void populateRegisterDefaults(
-            Model model,
-            String activeTab,
-            String username,
-            String email,
-            String displayName,
-            String nim,
-            String selectedProdi,
-            String entryYear,
-            String nidn,
-            String expertise
-    ) {
+    private void populateRegisterDefaults(Model model, String activeTab, RegisterForm form) {
+        String selectedProdi = form.getStudyProgram().isBlank()
+                ? StudyProgram.INFORMATIKA.name()
+                : form.getStudyProgram();
         model.addAttribute("studyPrograms", StudyProgram.values());
         model.addAttribute("activeTab", activeTab);
-        model.addAttribute("username", username);
-        model.addAttribute("email", email);
-        model.addAttribute("displayName", displayName);
-        model.addAttribute("nim", nim);
+        model.addAttribute("username", form.getUsername());
+        model.addAttribute("email", form.getEmail());
+        model.addAttribute("displayName", form.getDisplayName());
+        model.addAttribute("nim", form.getNim());
         model.addAttribute("selectedProdi", selectedProdi);
-        model.addAttribute("entryYear", entryYear);
-        model.addAttribute("nidn", nidn);
-        model.addAttribute("expertise", expertise);
+        model.addAttribute("entryYear", form.getEntryYear());
+        model.addAttribute("nidn", form.getNidn());
+        model.addAttribute("expertise", form.getExpertise());
     }
 
     private boolean isSignedIn(Authentication authentication) {

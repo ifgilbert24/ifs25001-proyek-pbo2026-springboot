@@ -91,9 +91,13 @@ public class BeanConfig {
             TransactionRunner transactionRunner
     ) {
         return new MasterDataUseCase(
-                userRepository, studentRepository, lecturerRepository,
-                courseRepository, scheduleRepository, enrollmentRepository,
-                auditLogRepository, passwordHasher, transactionRunner
+                new MasterDataUseCase.MasterStores(
+                        userRepository, studentRepository, lecturerRepository,
+                        courseRepository, scheduleRepository
+                ),
+                new MasterDataUseCase.MasterServices(
+                        enrollmentRepository, auditLogRepository, passwordHasher, transactionRunner
+                )
         );
     }
 
@@ -147,10 +151,14 @@ public class BeanConfig {
             TransactionRunner transactionRunner
     ) {
         return new ClassroomUseCase(
-                courseAccessPolicy, materialRepository, assignmentRepository,
-                submissionRepository, enrollmentRepository, studentRepository,
-                userRepository, fileStorage, aiGrader, auditLogRepository,
-                aiExecutor, transactionRunner
+                new ClassroomUseCase.CourseStores(
+                        materialRepository, assignmentRepository, submissionRepository,
+                        enrollmentRepository, studentRepository, userRepository
+                ),
+                new ClassroomUseCase.ClassroomServices(
+                        courseAccessPolicy, fileStorage, aiGrader,
+                        auditLogRepository, aiExecutor, transactionRunner
+                )
         );
     }
 
@@ -166,9 +174,12 @@ public class BeanConfig {
             @Qualifier("aiExecutor") Executor aiExecutor
     ) {
         return new StudySuggestionUseCase(
-                courseAccessPolicy, materialRepository, assignmentRepository,
-                enrollmentRepository, studySuggestionRepository, studySuggestionAi,
-                auditLogRepository, aiExecutor
+                new StudySuggestionUseCase.SuggestionStores(
+                        materialRepository, assignmentRepository, enrollmentRepository, studySuggestionRepository
+                ),
+                new StudySuggestionUseCase.SuggestionServices(
+                        courseAccessPolicy, studySuggestionAi, auditLogRepository, aiExecutor
+                )
         );
     }
 
@@ -203,9 +214,12 @@ public class BeanConfig {
             AuditLogRepository auditLogRepository
     ) {
         return new DashboardUseCase(
-                userRepository, studentRepository, lecturerRepository,
-                courseRepository, scheduleRepository, enrollmentRepository,
-                materialRepository, assignmentRepository, submissionRepository, auditLogRepository
+                new DashboardUseCase.AcademicStores(
+                        userRepository, studentRepository, lecturerRepository, courseRepository, scheduleRepository
+                ),
+                new DashboardUseCase.ActivityStores(
+                        enrollmentRepository, materialRepository, assignmentRepository, submissionRepository, auditLogRepository
+                )
         );
     }
 

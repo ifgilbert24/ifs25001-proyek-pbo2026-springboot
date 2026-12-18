@@ -35,6 +35,50 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 public class MasterDataUseCase {
+    public record MasterStores(
+            UserRepository users,
+            StudentRepository students,
+            LecturerRepository lecturers,
+            CourseRepository courses,
+            ScheduleRepository schedules
+    ) {
+    }
+
+    public record MasterServices(
+            EnrollmentRepository enrollments,
+            AuditLogRepository audit,
+            PasswordHasher passwordHasher,
+            TransactionRunner tx
+    ) {
+    }
+
+    private record CourseSeed(String code, String name, int credits, int semester) {
+    }
+
+    private record ScheduleSeed(
+            String courseCode,
+            int day,
+            int startHour,
+            int startMinute,
+            int endHour,
+            int endMinute,
+            String room
+    ) {
+    }
+
+    private static final String ENTITY_STUDENT = "Student";
+    private static final String ENTITY_LECTURER = "Lecturer";
+    private static final String ENTITY_COURSE = "Course";
+    private static final String MSG_COURSE_NOT_FOUND = "Mata kuliah tidak ditemukan.";
+    private static final String CODE_IF101 = "IF101";
+    private static final String CODE_IF102 = "IF102";
+    private static final String CODE_IF201 = "IF201";
+    private static final String CODE_IF202 = "IF202";
+    private static final String CODE_IF301 = "IF301";
+    private static final String CODE_IF302 = "IF302";
+    private static final String CODE_IF303 = "IF303";
+    private static final String ROOM_101 = "R.101";
+
     public record StudentForm(String username, String nim, String displayName, String email, String prodi, int entryYear) {
     }
 
@@ -66,26 +110,16 @@ public class MasterDataUseCase {
     private final PasswordHasher passwordHasher;
     private final TransactionRunner transactionRunner;
 
-    public MasterDataUseCase(
-            UserRepository userRepository,
-            StudentRepository studentRepository,
-            LecturerRepository lecturerRepository,
-            CourseRepository courseRepository,
-            ScheduleRepository scheduleRepository,
-            EnrollmentRepository enrollmentRepository,
-            AuditLogRepository auditLogRepository,
-            PasswordHasher passwordHasher,
-            TransactionRunner transactionRunner
-    ) {
-        this.userRepository = Objects.requireNonNull(userRepository);
-        this.studentRepository = Objects.requireNonNull(studentRepository);
-        this.lecturerRepository = Objects.requireNonNull(lecturerRepository);
-        this.courseRepository = Objects.requireNonNull(courseRepository);
-        this.scheduleRepository = Objects.requireNonNull(scheduleRepository);
-        this.enrollmentRepository = Objects.requireNonNull(enrollmentRepository);
-        this.auditLogRepository = Objects.requireNonNull(auditLogRepository);
-        this.passwordHasher = Objects.requireNonNull(passwordHasher);
-        this.transactionRunner = Objects.requireNonNull(transactionRunner);
+    public MasterDataUseCase(MasterStores stores, MasterServices services) {
+        this.userRepository = Objects.requireNonNull(stores.users());
+        this.studentRepository = Objects.requireNonNull(stores.students());
+        this.lecturerRepository = Objects.requireNonNull(stores.lecturers());
+        this.courseRepository = Objects.requireNonNull(stores.courses());
+        this.scheduleRepository = Objects.requireNonNull(stores.schedules());
+        this.enrollmentRepository = Objects.requireNonNull(services.enrollments());
+        this.auditLogRepository = Objects.requireNonNull(services.audit());
+        this.passwordHasher = Objects.requireNonNull(services.passwordHasher());
+        this.transactionRunner = Objects.requireNonNull(services.tx());
     }
 
     // ================= Students =================
@@ -134,7 +168,7 @@ public class MasterDataUseCase {
             studentRepository.save(new Student(savedUser.id(), candidate.nim(), prodi, form.entryYear(), null));
             auditLogRepository.append(AuditLog.of(
                     "STUDENT_SAVE", actor.username(), actor.role().name(),
-                    "Student", candidate.nim(), "Menambahkan mahasiswa " + candidate.nim()
+                    ENTITY_STUDENT, candidate.nim(), "Menambahkan mahasiswa " + candidate.nim()
             ));
             return new UserAdminUseCase.CreatedUser(savedUser, tempPassword);
         });
@@ -163,7 +197,7 @@ public class MasterDataUseCase {
             studentRepository.update(updatedStudent);
             auditLogRepository.append(AuditLog.of(
                     "STUDENT_SAVE", actor.username(), actor.role().name(),
-                    "Student", updatedStudent.nim(), "Memperbarui data mahasiswa " + updatedStudent.nim()
+                    ENTITY_STUDENT, updatedStudent.nim(), "Memperbarui data mahasiswa " + updatedStudent.nim()
             ));
         });
     }
@@ -176,7 +210,7 @@ public class MasterDataUseCase {
             userRepository.deleteById(userId);
             auditLogRepository.append(AuditLog.of(
                     "STUDENT_DELETE", actor.username(), actor.role().name(),
-                    "Student", existing.nim(), "Menghapus mahasiswa " + existing.nim()
+                    ENTITY_STUDENT, existing.nim(), "Menghapus mahasiswa " + existing.nim()
             ));
         });
     }
@@ -225,7 +259,7 @@ public class MasterDataUseCase {
             lecturerRepository.save(new Lecturer(savedUser.id(), candidate.nidn(), candidate.expertise()));
             auditLogRepository.append(AuditLog.of(
                     "LECTURER_SAVE", actor.username(), actor.role().name(),
-                    "Lecturer", candidate.nidn(), "Menambahkan dosen " + candidate.nidn()
+                    ENTITY_LECTURER, candidate.nidn(), "Menambahkan dosen " + candidate.nidn()
             ));
             return new UserAdminUseCase.CreatedUser(savedUser, tempPassword);
         });
@@ -252,7 +286,7 @@ public class MasterDataUseCase {
             lecturerRepository.update(updatedLecturer);
             auditLogRepository.append(AuditLog.of(
                     "LECTURER_SAVE", actor.username(), actor.role().name(),
-                    "Lecturer", updatedLecturer.nidn(), "Memperbarui data dosen " + updatedLecturer.nidn()
+                    ENTITY_LECTURER, updatedLecturer.nidn(), "Memperbarui data dosen " + updatedLecturer.nidn()
             ));
         });
     }
@@ -268,7 +302,7 @@ public class MasterDataUseCase {
             userRepository.deleteById(userId);
             auditLogRepository.append(AuditLog.of(
                     "LECTURER_DELETE", actor.username(), actor.role().name(),
-                    "Lecturer", existing.nidn(), "Menghapus dosen " + existing.nidn()
+                    ENTITY_LECTURER, existing.nidn(), "Menghapus dosen " + existing.nidn()
             ));
         });
     }
@@ -303,7 +337,7 @@ public class MasterDataUseCase {
         Course saved = courseRepository.save(candidate);
         auditLogRepository.append(AuditLog.of(
                 "COURSE_SAVE", actor.username(), actor.role().name(),
-                "Course", saved.code(), "Menambahkan mata kuliah " + saved.code()
+                ENTITY_COURSE, saved.code(), "Menambahkan mata kuliah " + saved.code()
         ));
         return saved;
     }
@@ -311,7 +345,7 @@ public class MasterDataUseCase {
     public Course updateCourse(User actor, Long courseId, CourseForm form) {
         UserAdminUseCase.requireAdmin(actor.role());
         Course existing = courseRepository.findById(courseId)
-                .orElseThrow(() -> new ResourceNotFoundException("Mata kuliah tidak ditemukan."));
+                .orElseThrow(() -> new ResourceNotFoundException(MSG_COURSE_NOT_FOUND));
         ensureLecturerExists(form.lecturerUserId());
         Course candidate = new Course(courseId, form.code(), form.name(), form.credits(), form.semester(), form.lecturerUserId());
         if (!candidate.code().equals(existing.code()) && courseRepository.existsByCode(candidate.code())) {
@@ -320,7 +354,7 @@ public class MasterDataUseCase {
         Course updated = courseRepository.update(candidate);
         auditLogRepository.append(AuditLog.of(
                 "COURSE_SAVE", actor.username(), actor.role().name(),
-                "Course", updated.code(), "Memperbarui mata kuliah " + updated.code()
+                ENTITY_COURSE, updated.code(), "Memperbarui mata kuliah " + updated.code()
         ));
         return updated;
     }
@@ -328,12 +362,12 @@ public class MasterDataUseCase {
     public void deleteCourse(User actor, Long courseId) {
         UserAdminUseCase.requireAdmin(actor.role());
         Course existing = courseRepository.findById(courseId)
-                .orElseThrow(() -> new ResourceNotFoundException("Mata kuliah tidak ditemukan."));
+                .orElseThrow(() -> new ResourceNotFoundException(MSG_COURSE_NOT_FOUND));
         transactionRunner.inTransaction(() -> {
             courseRepository.deleteById(courseId);
             auditLogRepository.append(AuditLog.of(
                     "COURSE_DELETE", actor.username(), actor.role().name(),
-                    "Course", existing.code(), "Menghapus mata kuliah " + existing.code()
+                    ENTITY_COURSE, existing.code(), "Menghapus mata kuliah " + existing.code()
             ));
         });
     }
@@ -380,7 +414,7 @@ public class MasterDataUseCase {
     ) {
         UserAdminUseCase.requireAdmin(actor.role());
         Course targetCourse = courseRepository.findById(courseId)
-                .orElseThrow(() -> new ResourceNotFoundException("Mata kuliah tidak ditemukan."));
+                .orElseThrow(() -> new ResourceNotFoundException(MSG_COURSE_NOT_FOUND));
         if (scheduleIdOrNull != null && scheduleRepository.findById(scheduleIdOrNull).isEmpty()) {
             throw new ResourceNotFoundException("Jadwal tidak ditemukan.");
         }
@@ -425,67 +459,79 @@ public class MasterDataUseCase {
         Long lecturerId = lecturer.id();
 
         transactionRunner.inTransaction(() -> {
-            Map<String, Course> seededCourses = new LinkedHashMap<>();
-            Object[][] mkDefs = {
-                    {"IF101", "Algoritma dan Pemrograman", 3, 1},
-                    {"IF102", "Matematika Diskrit", 3, 1},
-                    {"IF201", "Pemrograman Berbasis Objek", 3, 2},
-                    {"IF202", "Struktur Data", 3, 2},
-                    {"IF301", "Basis Data", 3, 3},
-                    {"IF302", "Jaringan Komputer", 3, 3},
-                    {"IF303", "Sistem Operasi", 3, 3},
-                    {"IF401", "Kecerdasan Buatan", 3, 4},
-                    {"IF402", "Rekayasa Perangkat Lunak", 3, 4}
-            };
-            for (Object[] def : mkDefs) {
-                Course saved = courseRepository.save(new Course(
-                        null, (String) def[0], (String) def[1], (Integer) def[2], (Integer) def[3], lecturerId
-                ));
-                seededCourses.put(saved.code(), saved);
-            }
-
-            Object[][] schDefs = {
-                    {"IF101", 1, 8, 0, 10, 30, "R.101"},
-                    {"IF102", 1, 10, 30, 13, 0, "R.102"},
-                    {"IF201", 2, 8, 0, 10, 30, "Lab-1"},
-                    {"IF301", 2, 13, 0, 15, 30, "Lab-2"},
-                    {"IF302", 3, 8, 0, 10, 0, "R.103"},
-                    {"IF202", 3, 10, 0, 12, 30, "R.101"},
-                    {"IF303", 4, 8, 0, 10, 30, "R.103"},
-                    {"IF401", 4, 13, 0, 15, 30, "R.102"},
-                    {"IF402", 5, 8, 0, 10, 30, "R.101"}
-            };
-            for (Object[] def : schDefs) {
-                Course c = seededCourses.get((String) def[0]);
-                scheduleRepository.save(new Schedule(
-                        null,
-                        c.id(),
-                        (Integer) def[1],
-                        LocalTime.of((Integer) def[2], (Integer) def[3]),
-                        LocalTime.of((Integer) def[4], (Integer) def[5]),
-                        (String) def[6]
-                ));
-            }
-
-            User student = userRepository.findByUsername("ifs25001").orElse(null);
-            if (student != null) {
-                int[][] sampleScores = {{82, 78, 86}, {76, 80, 84}, {88, 85, 90}, {74, 72, 79}};
-                List<String> gradedCodes = List.of("IF101", "IF102", "IF201", "IF202");
-                for (int i = 0; i < gradedCodes.size(); i++) {
-                    Course c = seededCourses.get(gradedCodes.get(i));
-                    int[] s = sampleScores[i];
-                    enrollmentRepository.save(Enrollment.taken(student.id(), c.id()).withScores(s[0], s[1], s[2], "system"));
-                }
-                for (String code : List.of("IF301", "IF302", "IF303")) {
-                    Course c = seededCourses.get(code);
-                    if ("IF301".equals(code)) {
-                        enrollmentRepository.save(Enrollment.taken(student.id(), c.id()).withScores(88, 82, 90, "system"));
-                    } else {
-                        enrollmentRepository.save(Enrollment.taken(student.id(), c.id()));
-                    }
-                }
-            }
+            Map<String, Course> seededCourses = seedSampleCourses(lecturerId);
+            seedSampleSchedules(seededCourses);
+            seedSampleEnrollments(seededCourses);
         });
+    }
+
+    private Map<String, Course> seedSampleCourses(Long lecturerId) {
+        List<CourseSeed> defs = List.of(
+                new CourseSeed(CODE_IF101, "Algoritma dan Pemrograman", 3, 1),
+                new CourseSeed(CODE_IF102, "Matematika Diskrit", 3, 1),
+                new CourseSeed(CODE_IF201, "Pemrograman Berbasis Objek", 3, 2),
+                new CourseSeed(CODE_IF202, "Struktur Data", 3, 2),
+                new CourseSeed(CODE_IF301, "Basis Data", 3, 3),
+                new CourseSeed(CODE_IF302, "Jaringan Komputer", 3, 3),
+                new CourseSeed(CODE_IF303, "Sistem Operasi", 3, 3),
+                new CourseSeed("IF401", "Kecerdasan Buatan", 3, 4),
+                new CourseSeed("IF402", "Rekayasa Perangkat Lunak", 3, 4)
+        );
+        Map<String, Course> seededCourses = new LinkedHashMap<>();
+        for (CourseSeed def : defs) {
+            Course saved = courseRepository.save(new Course(
+                    null, def.code(), def.name(), def.credits(), def.semester(), lecturerId
+            ));
+            seededCourses.put(saved.code(), saved);
+        }
+        return seededCourses;
+    }
+
+    private void seedSampleSchedules(Map<String, Course> seededCourses) {
+        List<ScheduleSeed> defs = List.of(
+                new ScheduleSeed(CODE_IF101, 1, 8, 0, 10, 30, ROOM_101),
+                new ScheduleSeed(CODE_IF102, 1, 10, 30, 13, 0, "R.102"),
+                new ScheduleSeed(CODE_IF201, 2, 8, 0, 10, 30, "Lab-1"),
+                new ScheduleSeed(CODE_IF301, 2, 13, 0, 15, 30, "Lab-2"),
+                new ScheduleSeed(CODE_IF302, 3, 8, 0, 10, 0, "R.103"),
+                new ScheduleSeed(CODE_IF202, 3, 10, 0, 12, 30, ROOM_101),
+                new ScheduleSeed(CODE_IF303, 4, 8, 0, 10, 30, "R.103"),
+                new ScheduleSeed("IF401", 4, 13, 0, 15, 30, "R.102"),
+                new ScheduleSeed("IF402", 5, 8, 0, 10, 30, ROOM_101)
+        );
+        for (ScheduleSeed def : defs) {
+            Course c = seededCourses.get(def.courseCode());
+            scheduleRepository.save(new Schedule(
+                    null,
+                    c.id(),
+                    def.day(),
+                    LocalTime.of(def.startHour(), def.startMinute()),
+                    LocalTime.of(def.endHour(), def.endMinute()),
+                    def.room()
+            ));
+        }
+    }
+
+    private void seedSampleEnrollments(Map<String, Course> seededCourses) {
+        User student = userRepository.findByUsername("ifs25001").orElse(null);
+        if (student == null) {
+            return;
+        }
+        int[][] sampleScores = {{82, 78, 86}, {76, 80, 84}, {88, 85, 90}, {74, 72, 79}};
+        List<String> gradedCodes = List.of(CODE_IF101, CODE_IF102, CODE_IF201, CODE_IF202);
+        for (int i = 0; i < gradedCodes.size(); i++) {
+            Course c = seededCourses.get(gradedCodes.get(i));
+            int[] s = sampleScores[i];
+            enrollmentRepository.save(Enrollment.taken(student.id(), c.id()).withScores(s[0], s[1], s[2], "system"));
+        }
+        for (String code : List.of(CODE_IF301, CODE_IF302, CODE_IF303)) {
+            Course c = seededCourses.get(code);
+            Enrollment e = Enrollment.taken(student.id(), c.id());
+            if (CODE_IF301.equals(code)) {
+                e = e.withScores(88, 82, 90, "system");
+            }
+            enrollmentRepository.save(e);
+        }
     }
 
     private void ensureLecturerExists(Long lecturerUserId) {

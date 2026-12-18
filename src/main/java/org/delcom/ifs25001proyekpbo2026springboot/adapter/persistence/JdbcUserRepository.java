@@ -19,6 +19,8 @@ public class JdbcUserRepository implements UserRepository {
     private static final String COL_USERNAME = "username";
     private static final String COL_EMAIL = "email";
     private static final String COL_ACTIVE = "active";
+    private static final String COL_PHONE = "phone";
+    private static final String COL_ADDRESS = "address";
     private static final String SELECT_COLS = """
             SELECT id, username, email, display_name, password_hash, role, active,
                    must_change_password, phone, address, photo_key, created_at
@@ -37,8 +39,8 @@ public class JdbcUserRepository implements UserRepository {
                 Role.valueOf(rs.getString("role")),
                 rs.getBoolean(COL_ACTIVE),
                 rs.getBoolean("must_change_password"),
-                rs.getString("phone"),
-                rs.getString("address"),
+                rs.getString(COL_PHONE),
+                rs.getString(COL_ADDRESS),
                 rs.getString("photo_key"),
                 createdAt
         );
@@ -122,8 +124,8 @@ public class JdbcUserRepository implements UserRepository {
                 .param("role", user.role().name())
                 .param(COL_ACTIVE, user.active())
                 .param("mustChangePassword", user.mustChangePassword())
-                .param("phone", user.phone())
-                .param("address", user.address())
+                .param(COL_PHONE, user.phone())
+                .param(COL_ADDRESS, user.address())
                 .param("photoKey", user.photoKey())
                 .param("createdAt", Timestamp.from(user.createdAt()))
                 .update(keyHolder, "id");
@@ -159,8 +161,8 @@ public class JdbcUserRepository implements UserRepository {
                 """)
                 .param("displayName", user.displayName())
                 .param(COL_EMAIL, user.email())
-                .param("phone", user.phone())
-                .param("address", user.address())
+                .param(COL_PHONE, user.phone())
+                .param(COL_ADDRESS, user.address())
                 .param("photoKey", user.photoKey())
                 .param("id", user.id())
                 .update();
