@@ -13,7 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SatiPropertiesAndBootstrapTest {
 
     @Test
-    void satiPropertiesSupportsEnvPriorityAndDbFallback() {
+    void satiPropertiesDbAndSecretAccessors() {
         SatiProperties props = new SatiProperties();
         props.setAppSecretKey("secret-1");
         assertThat(props.getAppSecretKey()).isEqualTo("secret-1");
@@ -34,7 +34,11 @@ class SatiPropertiesAndBootstrapTest {
         assertThat(props.getDb().getH2Url()).isEqualTo("jdbc:h2:mem:x");
         assertThat(props.isPostgres()).isTrue();
         assertThat(props.dbModeLabel()).isEqualTo("PostgreSQL");
+    }
 
+    @Test
+    void satiPropertiesSupportsEnvPriorityAndDbFallback() {
+        SatiProperties props = new SatiProperties();
         assertThat(props.isEnvAiConfigured()).isFalse();
         assertThat(props.isAiConfigured()).isFalse();
 
@@ -59,6 +63,11 @@ class SatiPropertiesAndBootstrapTest {
         assertThat(props.isAiVision()).isFalse();
 
         props.applyDbAiConfig(null, null, null, false);
+        assertThat(props.isEnvAiConfigured()).isTrue();
+    }
+
+    @Test
+    void isValidAiConfigValidatesEndpointsAndKeys() {
         assertThat(SatiProperties.isValidAiConfig(null, "k")).isFalse();
         assertThat(SatiProperties.isValidAiConfig("https://host", "")).isFalse();
         assertThat(SatiProperties.isValidAiConfig("https://host", "changeme")).isFalse();
@@ -74,20 +83,10 @@ class SatiPropertiesAndBootstrapTest {
     void bootstrapRunnerLoadsStoredAiConfigIntoProperties() {
         AuthUseCase auth = Mockito.mock(AuthUseCase.class);
         MasterDataUseCase master = Mockito.mock(MasterDataUseCase.class);
-        AiConfigStore store = new AiConfigStore() {
-            @Override
-            public Optional<StoredAiConfig> load() {
-                return Optional.of(new StoredAiConfig("https://delcom.org/api/v1", "stored-key", "deepseek-v4-flash", false));
-            }
-
-            @Override
-            public void save(StoredAiConfig config) {
-            }
-
-            @Override
-            public void clear() {
-            }
-        };
+        AiConfigStore store = Mockito.mock(AiConfigStore.class);
+        Mockito.when(store.load()).thenReturn(Optional.of(
+                new AiConfigStore.StoredAiConfig("https://delcom.org/api/v1", "stored-key", "deepseek-v4-flash", false)
+        ));
         SatiProperties props = new SatiProperties();
         BootstrapRunner runner = new BootstrapRunner(auth, master, store, props);
         runner.run(null);

@@ -5,6 +5,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import java.net.URI;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 @ConfigurationProperties(prefix = "sati")
 public class SatiProperties {
@@ -21,14 +22,15 @@ public class SatiProperties {
     private String rememberMeKey = "";
     private String appSecretKey = "";
     private String uploadDir = "uploads";
+    private record DbAiConfig(String endpoint, String key, String model, boolean vision) {
+        static final DbAiConfig EMPTY = new DbAiConfig("", "", "", false);
+    }
+
     private String aiEndpoint = "";
     private String aiKey = "";
     private String aiModel = "";
     private boolean aiVision = false;
-    private volatile String dbEndpoint = "";
-    private volatile String dbKey = "";
-    private volatile String dbModel = "";
-    private volatile boolean dbVision = false;
+    private final AtomicReference<DbAiConfig> dbAiConfig = new AtomicReference<>(DbAiConfig.EMPTY);
 
     public static class Db {
         private String connection = "h2";
@@ -169,7 +171,7 @@ public class SatiProperties {
     }
 
     public String getAiEndpoint() {
-        return isEnvAiConfigured() ? aiEndpoint : dbEndpoint;
+        return isEnvAiConfigured() ? aiEndpoint : dbAiConfig.get().endpoint();
     }
 
     public void setAiEndpoint(String aiEndpoint) {
@@ -177,7 +179,7 @@ public class SatiProperties {
     }
 
     public String getAiKey() {
-        return isEnvAiConfigured() ? aiKey : dbKey;
+        return isEnvAiConfigured() ? aiKey : dbAiConfig.get().key();
     }
 
     public void setAiKey(String aiKey) {
@@ -188,7 +190,7 @@ public class SatiProperties {
         if (isEnvAiConfigured()) {
             return aiModel;
         }
-        return (aiModel != null && !aiModel.isBlank()) ? aiModel : dbModel;
+        return (aiModel != null && !aiModel.isBlank()) ? aiModel : dbAiConfig.get().model();
     }
 
     public void setAiModel(String aiModel) {
@@ -196,7 +198,7 @@ public class SatiProperties {
     }
 
     public boolean isAiVision() {
-        return isEnvAiConfigured() ? aiVision : dbVision;
+        return isEnvAiConfigured() ? aiVision : dbAiConfig.get().vision();
     }
 
     public void setAiVision(boolean aiVision) {
@@ -204,10 +206,12 @@ public class SatiProperties {
     }
 
     public void applyDbAiConfig(String endpoint, String key, String model, boolean vision) {
-        this.dbEndpoint = endpoint == null ? "" : endpoint.trim();
-        this.dbKey = key == null ? "" : key.trim();
-        this.dbModel = model == null ? "" : model.trim();
-        this.dbVision = vision;
+        dbAiConfig.set(new DbAiConfig(
+                endpoint == null ? "" : endpoint.trim(),
+                key == null ? "" : key.trim(),
+                model == null ? "" : model.trim(),
+                vision
+        ));
     }
 
     public boolean isEnvAiConfigured() {

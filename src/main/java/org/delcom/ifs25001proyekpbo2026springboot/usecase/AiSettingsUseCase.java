@@ -113,11 +113,10 @@ public class AiSettingsUseCase {
             URI uri = URI.create(trimmed);
             String scheme = uri.getScheme();
             String host = uri.getHost();
-            if ("https".equalsIgnoreCase(scheme) && host != null && !host.isBlank()) {
-                return true;
-            }
-            return "http".equalsIgnoreCase(scheme)
+            boolean isHttps = "https".equalsIgnoreCase(scheme) && host != null && !host.isBlank();
+            boolean isLocalHttp = "http".equalsIgnoreCase(scheme)
                     && ("localhost".equalsIgnoreCase(host) || "127.0.0.1".equals(host));
+            return isHttps || isLocalHttp;
         } catch (IllegalArgumentException ex) {
             return false;
         }

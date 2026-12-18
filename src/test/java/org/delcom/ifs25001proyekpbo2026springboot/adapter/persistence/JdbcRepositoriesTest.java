@@ -78,7 +78,10 @@ class JdbcRepositoriesTest {
         auditLogRepository.append(AuditLog.of("JDBC_TEST", "lect_jdbc", "DOSEN", "Course", "IF999", "Detail"));
         assertThat(auditLogRepository.count("JDBC_TEST", "lect_jdbc", null, null)).isEqualTo(1);
         assertThat(auditLogRepository.search("JDBC_TEST", "lect_jdbc", null, null, 10, 0)).hasSize(1);
+    }
 
+    @Test
+    void jdbcAiConfigStoreEncryptsAndRejectsInvalidPayloads() {
         String sampleApiKey = "test-api-key-987654321";
         aiConfigStore.save(new AiConfigStore.StoredAiConfig(
                 "https://delcom.org/api/v1", sampleApiKey, "deepseek-v4-flash", false

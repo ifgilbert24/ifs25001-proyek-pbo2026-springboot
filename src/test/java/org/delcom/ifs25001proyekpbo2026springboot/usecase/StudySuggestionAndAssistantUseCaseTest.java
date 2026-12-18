@@ -161,33 +161,19 @@ class StudySuggestionAndAssistantUseCaseTest {
         assertThat(s1.student()).isNotNull();
         assertThat(dashboardUseCase.getDashboard(lecturer, false).lecturer()).isNotNull();
         assertThat(dashboardUseCase.getDashboard(admin, false).admin()).isNotNull();
+    }
 
-        // AiSettings status, save/clear config, masked key & test rate limit
-        AtomicReference<AiConfigStore.StoredAiConfig> storedConfig = new AtomicReference<>();
-        AiConfigStore inMemoryStore = new AiConfigStore() {
-            @Override
-            public Optional<StoredAiConfig> load() {
-                return Optional.ofNullable(storedConfig.get());
-            }
+    @Test
+    void aiSettingsStatusSaveAndClearWorkCorrectly() {
+        InMemoryAiConfigStore store = new InMemoryAiConfigStore();
+        AiGateway fakeGateway = req -> Optional.of("OK");
+        AiSettingsUseCase aiSettings = new AiSettingsUseCase(fakeGateway, repos.audit, store);
 
-            @Override
-            public void save(StoredAiConfig config) {
-                storedConfig.set(config);
-            }
-
-            @Override
-            public void clear() {
-                storedConfig.set(null);
-            }
-        };
-        AiSettingsUseCase aiSettings = new AiSettingsUseCase(fakeGateway, repos.audit, inMemoryStore);
         AiSettingsUseCase.AiConfigSnapshot unconfigured = new AiSettingsUseCase.AiConfigSnapshot(false, "", "", "", false);
         AiSettingsUseCase.AiStatus emptyStatus = aiSettings.status(admin, unconfigured);
         assertThat(emptyStatus.host()).isEqualTo("-");
         assertThat(emptyStatus.maskedKey()).isEqualTo("Belum diatur");
         assertThat(emptyStatus.hasDbConfig()).isFalse();
-        assertThatThrownBy(() -> aiSettings.testConnection(admin, unconfigured))
-                .isInstanceOf(DomainValidationException.class);
 
         AiSettingsUseCase.AiConfigSnapshot shortKeyCfg = new AiSettingsUseCase.AiConfigSnapshot(
                 true, "http://[bad", "short", "", true
@@ -224,6 +210,23 @@ class StudySuggestionAndAssistantUseCaseTest {
         assertThat(status.host()).isEqualTo("api.openai.com");
         assertThat(status.hasDbConfig()).isTrue();
 
+        aiSettings.clearConfig(admin);
+        assertThat(store.load()).isEmpty();
+    }
+
+    @Test
+    void aiSettingsTestConnectionEnforcesRateLimit() {
+        AtomicReference<String> llmReply = new AtomicReference<>("OK");
+        AiGateway fakeGateway = req -> Optional.ofNullable(llmReply.get());
+        AiSettingsUseCase aiSettings = new AiSettingsUseCase(fakeGateway, repos.audit, new InMemoryAiConfigStore());
+
+        AiSettingsUseCase.AiConfigSnapshot unconfigured = new AiSettingsUseCase.AiConfigSnapshot(false, "", "", "", false);
+        assertThatThrownBy(() -> aiSettings.testConnection(admin, unconfigured))
+                .isInstanceOf(DomainValidationException.class);
+
+        AiSettingsUseCase.AiConfigSnapshot cfg = new AiSettingsUseCase.AiConfigSnapshot(
+                true, "https://api.openai.com/v1/chat/completions", "sk-secret-key-9876", "gpt-4o-mini", false
+        );
         assertThat(aiSettings.testConnection(admin, cfg).success()).isTrue();
         llmReply.set(null);
         assertThat(aiSettings.testConnection(admin, cfg).success()).isFalse();
@@ -234,8 +237,24 @@ class StudySuggestionAndAssistantUseCaseTest {
         assertThatThrownBy(() -> aiSettings.testConnection(admin, cfg))
                 .isInstanceOf(DomainValidationException.class)
                 .hasMessageContaining("maksimal 5");
+    }
 
-        aiSettings.clearConfig(admin);
-        assertThat(inMemoryStore.load()).isEmpty();
+    private static final class InMemoryAiConfigStore implements AiConfigStore {
+        private final AtomicReference<StoredAiConfig> storedConfig = new AtomicReference<>();
+
+        @Override
+        public Optional<StoredAiConfig> load() {
+            return Optional.ofNullable(storedConfig.get());
+        }
+
+        @Override
+        public void save(StoredAiConfig config) {
+            storedConfig.set(config);
+        }
+
+        @Override
+        public void clear() {
+            storedConfig.set(null);
+        }
     }
 }

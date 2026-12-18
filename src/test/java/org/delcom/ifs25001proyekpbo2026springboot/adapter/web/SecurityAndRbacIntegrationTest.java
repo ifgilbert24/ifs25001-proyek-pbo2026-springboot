@@ -3,6 +3,7 @@ package org.delcom.ifs25001proyekpbo2026springboot.adapter.web;
 import org.delcom.ifs25001proyekpbo2026springboot.domain.model.Course;
 import org.delcom.ifs25001proyekpbo2026springboot.domain.model.Role;
 import org.delcom.ifs25001proyekpbo2026springboot.domain.model.User;
+import org.delcom.ifs25001proyekpbo2026springboot.domain.port.AiConfigStore;
 import org.delcom.ifs25001proyekpbo2026springboot.domain.port.CourseRepository;
 import org.delcom.ifs25001proyekpbo2026springboot.domain.port.UserRepository;
 import org.delcom.ifs25001proyekpbo2026springboot.usecase.AuthUseCase;
@@ -41,6 +42,7 @@ class SecurityAndRbacIntegrationTest {
     @Autowired private CourseRepository courseRepository;
     @Autowired private UserAdminUseCase userAdminUseCase;
     @Autowired private AuthUseCase authUseCase;
+    @Autowired private AiConfigStore aiConfigStore;
 
     private MockHttpSession loginAsDemo(String role) throws Exception {
         MvcResult res = mockMvc.perform(post("/login/demo").with(csrf()).param("role", role))
@@ -207,5 +209,7 @@ class SecurityAndRbacIntegrationTest {
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/pengaturan-ai"))
                 .andExpect(flash().attributeExists("toastError"));
+
+        assertThat(aiConfigStore.load()).isEmpty();
     }
 }
